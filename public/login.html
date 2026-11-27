@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ingresar · Banco de Proyectos</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="login">
+  <aside class="panel">
+    <div class="brand"><b>Banco de Proyectos</b><span>Inversión pública municipal</span></div>
+    <h1>Formula, registra, sigue y contrata los proyectos del municipio en un solo lugar.</h1>
+    <ul>
+      <li><span class="ic" aria-hidden="true">◎</span>Plan de desarrollo: metas, líneas y ODS</li>
+      <li><span class="ic" aria-hidden="true">↗</span>Seguimiento mensual PIIP por BPIN</li>
+      <li><span class="ic" aria-hidden="true">▤</span>Proyectos, fuentes y contratación</li>
+      <li><span class="ic" aria-hidden="true">≡</span>Informes: Plan de Acción, Plan Indicativo, ODS</li>
+    </ul>
+    <div class="foot">Datos protegidos conforme a la Ley 1581 de 2012 · <a href="/privacidad" style="color:inherit">Política de tratamiento de datos</a></div>
+  </aside>
+  <main class="formside">
+    <form class="card" id="f" autocomplete="on">
+      <div class="kick">Ingreso</div>
+      <h2>Ingresa a tu banco de proyectos</h2>
+      <p class="help">Usa el correo institucional que te asignó el administrador de tu municipio.</p>
+      <label>Correo<input type="email" name="email" required autocomplete="username" autofocus></label>
+      <label>Contraseña<input type="password" name="password" required autocomplete="current-password"></label>
+      <div id="m" role="alert"></div>
+      <button class="b pri" type="submit">Ingresar</button>
+      <p class="help small">¿No tienes usuario? Pídelo al jefe de Planeación de tu municipio.</p>
+    </form>
+  </main>
+</div>
+<script src="/js/comun.js"></script>
+<script src="/js/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+<title>Guía Reporte de Avance PIIP</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: columna de lectura con barra lateral de progreso; cada paso = dónde, qué pulsar, qué escribir */
+:root{
+  --bg:#f5f7f6; --surface:#ffffff; --fg:#17242a; --muted:#566870; --line:#d9e2e0;
+  --accent:#0f6e6a; --accent-soft:#e1f0ee; --warn:#9a5b00; --warn-soft:#fbf0dc; --ex:#4a4fa8; --ex-soft:#eceefa;
+  --f-display:"Space Grotesk",system-ui,sans-serif;
+  --f-body:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1719; --surface:#162226; --fg:#e4ecea; --muted:#9aaeb0; --line:#273a3e;
+  --accent:#4cc2b8; --accent-soft:#163633; --warn:#f0b35a; --warn-soft:#33270f; --ex:#a9adf5; --ex-soft:#1f2240; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1719; --surface:#162226; --fg:#e4ecea; --muted:#9aaeb0; --line:#273a3e;
+  --accent:#4cc2b8; --accent-soft:#163633; --warn:#f0b35a; --warn-soft:#33270f; --ex:#a9adf5; --ex-soft:#1f2240; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:17px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto;padding-block:40px 64px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:44px}
+@media (max-width:880px){.wrap{grid-template-columns:minmax(0,1fr);gap:24px;padding-block:24px 48px}}
+
+header.top{grid-column:1/-1;display:grid;gap:12px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(28px,4.4vw,42px);line-height:1.12;margin:0;text-wrap:balance}
+.lede{color:var(--muted);margin:0;max-width:66ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin:6px 0 0;font-size:15px}
+.meta div{display:flex;gap:6px;align-items:baseline}
+.meta dt{color:var(--muted)} .meta dd{margin:0;font-family:var(--f-mono);font-size:14px}
+
+aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 24px);align-self:start;display:grid;gap:20px}
+@media (max-width:880px){aside{position:static}}
+.progress{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px}
+.progress .count{font-family:var(--f-display);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.progress .count small{font-size:15px;color:var(--muted);font-weight:500}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.progress button{justify-self:start;font:inherit;font-size:14px;color:var(--muted);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+.progress button:focus-visible,nav a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav ol{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:15px}
+nav a{display:flex;gap:10px;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav a:hover{background:var(--accent-soft)}
+nav a .n{font-family:var(--f-mono);color:var(--muted);min-width:1.4em}
+nav a.done{color:var(--muted);text-decoration:line-through}
+@media (max-width:880px){nav{display:none}}
+
+main{display:grid;gap:20px;min-width:0}
+.prep{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px 24px;display:grid;gap:10px}
+.prep h2,.errors h2{font-family:var(--f-display);font-weight:500;font-size:20px;margin:0}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px 24px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;scroll-margin-top:24px}
+.step .num{font-family:var(--f-display);font-weight:700;font-size:15px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.step.is-done .num{background:var(--accent);color:var(--surface)}
+.step h2{font-family:var(--f-display);font-weight:500;font-size:22px;margin:2px 0 0;line-height:1.3}
+.step .body{grid-column:2;display:grid;gap:12px;min-width:0}
+@media (max-width:540px){.step,.prep{padding:18px}.step{grid-template-columns:minmax(0,1fr)}.step .body{grid-column:1}}
+.where{font-size:15px;color:var(--muted);margin:0}
+.where b{color:var(--fg);font-weight:600}
+h3{font-size:16px;font-weight:700;margin:8px 0 0}
+.step p,.prep p{margin:0}
+ul.checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.checks label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+ul.checks input{margin-top:5px;width:17px;height:17px;accent-color:var(--accent);flex:none}
+ul.checks input:checked + span{color:var(--muted)}
+ul.plain{margin:0;padding-left:20px;display:grid;gap:4px}
+.ui{font-family:var(--f-mono);font-size:.82em;background:var(--accent-soft);color:var(--accent);padding:1px 6px;border-radius:4px;white-space:nowrap}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 14px;border-radius:0 6px 6px 0;font-size:15.5px;margin:0}
+.note strong{color:var(--warn)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:15px;min-width:520px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--f-mono);font-size:14px;white-space:nowrap}
+.example{border:1px solid var(--ex);background:var(--ex-soft);border-radius:8px;padding:12px 14px;display:grid;gap:8px;font-size:15.5px}
+.example .tag{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ex)}
+.example .tbl{background:var(--surface)}
+.obs{font-style:italic;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.errors{border:1px dashed var(--line);border-radius:10px;padding:22px 24px;display:grid;gap:10px}
+.errors ul{margin:0;padding-left:20px;display:grid;gap:6px}
+footer{grid-column:1/-1;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+@media (prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">PIIP · Ejecución · Reporte mensual</div>
+    <h1>Reporte de avance de ejecución, clic a clic</h1>
+    <p class="lede">Qué pulsar, en qué casilla escribir y qué valor va en cada una. Los ejemplos en recuadro morado son ilustrativos: reemplázalos con las cifras reales de tesorería y presupuesto.</p>
+    <dl class="meta">
+      <div><dt>Proyecto</dt><dd>Mejoramiento de 4 centros de salud · Guacarí</dd></div>
+      <div><dt>Proceso</dt><dd>EJ-SYC-76318-0124</dd></div>
+      <div><dt>BPIN</dt><dd>202500000030372</dd></div>
+      <div><dt>Periodo</dt><dd>2026/Noviembre (10/11 – 07/12/2026)</dd></div>
+      <div><dt>Apropiación vigente</dt><dd>$3.530.210,00</dd></div>
+    </dl>
+  </header>
+
+  <aside>
+    <div class="progress" aria-live="polite">
+      <div class="count"><span id="done">0</span> <small>de <span id="total">0</span> tareas</small></div>
+      <div class="bar"><span id="bar"></span></div>
+      <button type="button" id="reset">Reiniciar lista</button>
+    </div>
+    <nav aria-label="Pasos"><ol id="toc"></ol></nav>
+  </aside>
+
+  <main>
+    <section class="prep">
+      <h2>Antes de entrar: ten a mano</h2>
+      <ul class="plain">
+        <li>Ejecución presupuestal del rubro del proyecto con corte al último día del mes: compromisos (RP), obligaciones y pagos <b>acumulados</b> del año.</li>
+        <li>Lo obligado en noviembre, separado por actividad.</li>
+        <li>Cuántos centros de salud quedaron dotados en el mes, con acta de entrega o recibo a satisfacción.</li>
+        <li>PDF de los soportes: CDP, RP, contrato, actas, facturas, comprobantes de egreso.</li>
+      </ul>
+    </section>
+
+    <section class="step" id="paso-1">
+      <div class="num">1</div><h2>Abrir el reporte</h2>
+      <div class="body">
+        <p class="where">Dirección: <b>piip.dnp.gov.co/Acciones/ConsultarAcciones</b> (Consola de procesos)</p>
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c1a"><span>Pestaña <span class="ui">Proyectos</span> → sub-pestaña <span class="ui">Territorial</span>.</span></label></li>
+          <li><label><input type="checkbox" id="c1b"><span>En el filtro, casilla <b>BPIN</b>: escribir <span class="ui">202500000030372</span> (o casilla <b>Código proceso</b>: <span class="ui">EJ-SYC-76318-0124</span>) → <span class="ui">BUSCAR</span>.</span></label></li>
+          <li><label><input type="checkbox" id="c1c"><span>En la fila con estado <b>Activo</b> y paso <b>1.Reporte avance</b>, pulsar el enlace azul <span class="ui">Reporte avance ejecución</span>.</span></label></li>
+          <li><label><input type="checkbox" id="c1d"><span>Bajar hasta la barra azul <b>Reporte avance</b> y pulsar el <b>lápiz</b> a la izquierda de las pestañas para activar la edición.</span></label></li>
+        </ul>
+        <p class="note"><strong>Ojo:</strong> hay otra fila del mismo BPIN, "Planear La Ejecución – LB1 (2026)", ya completada. No es esa.</p>
+      </div>
+    </section>
+
+    <section class="step" id="paso-2">
+      <div class="num">2</div><h2>Financiero y cantidades → Avance Financiero</h2>
+      <div class="body">
+        <p class="where">Pestaña <b>Financiero y cantidades</b> → desplegar <b>Avance Financiero</b>. Debe verse <span class="ui">Abierto</span> y <b>2026/Noviembre</b>.</p>
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c2a"><span>Pulsar <span class="ui">EDITAR</span> (arriba a la derecha de la tabla).</span></label></li>
+          <li><label><input type="checkbox" id="c2b"><span>Tabla <b>Recursos vigentes</b>, fila <i>Inversión – Municipios – GUACARÍ – Propios</i>: llenar las tres casillas de la derecha.</span></label></li>
+          <li><label><input type="checkbox" id="c2c"><span>Tabla <b>Reservas presupuestales</b>: dejar en 0 si no hay reservas (hoy su apropiación está en 0).</span></label></li>
+          <li><label><input type="checkbox" id="c2d"><span>Pulsar <span class="ui">GUARDAR</span> y confirmar que <b>Ejecución acumulada $</b> ya no esté en 0 (si hubo ejecución).</span></label></li>
+        </ul>
+        <div class="tbl"><table>
+          <thead><tr><th>Casilla</th><th>Qué escribir</th><th>Fuente del dato</th></tr></thead>
+          <tbody>
+            <tr><td>Acumulado compromisos $</td><td>Total de registros presupuestales (RP) del año en el rubro</td><td>Ejecución de gastos, columna compromisos</td></tr>
+            <tr><td>Acumulado obligaciones $</td><td>Total obligado del año (bienes o servicios recibidos)</td><td>Ejecución de gastos, columna obligaciones</td></tr>
+            <tr><td>Acumulado pagos $</td><td>Total pagado del año</td><td>Comprobantes de egreso / tesorería</td></tr>
+          </tbody>
+        </table></div>
+        <div class="example">
+          <span class="tag">Ejemplo ilustrativo</span>
+          <p>Se firmó un contrato de dotación por todo el valor y se recibió y pagó la mitad:</p>
+          <div class="tbl"><table>
+            <thead><tr><th>Apropiación vigente</th><th class="num">Compromisos</th><th class="num">Obligaciones</th><th class="num">Pagos</th></tr></thead>
+            <tbody><tr><td class="num" style="text-align:left">3.530.210,00</td><td class="num">3.530.210,00</td><td class="num">1.765.105,00</td><td class="num">1.765.105,00</td></tr></tbody>
+          </table></div>
+        </div>
+        <p class="note"><strong>Regla:</strong> Pagos ≤ Obligaciones ≤ Compromisos ≤ Apropiación vigente. Si no se cumple, Validar marca error.</p>
+      </div>
+    </section>
+
+    <section class="step" id="paso-3">
+      <div class="num">3</div><h2>Avance actividades / Presupuestal</h2>
+      <div class="body">
+        <p class="where">Misma pestaña, desplegar <b>Avance actividades/Presupuestal/Flujo de caja</b>.</p>
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c3a"><span>En <b>Vigencia/periodo</b> elegir <span class="ui">2026/Noviembre</span>. Debe decir <b>Abierto</b> (Octubre aparece <b>Cerrado</b> y no se edita).</span></label></li>
+          <li><label><input type="checkbox" id="c3b"><span>Sub-pestañas <span class="ui">Presupuestal</span> → <span class="ui">Vigentes</span>.</span></label></li>
+          <li><label><input type="checkbox" id="c3c"><span>En cada <b>Actividad</b>, casilla <b>Obligado reporte del mes $</b>: escribir solo lo obligado en noviembre. Escribir la <b>Observación</b>.</span></label></li>
+          <li><label><input type="checkbox" id="c3d"><span>Revisar <span class="ui">Reservas</span>, luego <span class="ui">Flujo de caja</span> (pagos del mes) y <span class="ui">Cantidades</span>. Guardar.</span></label></li>
+        </ul>
+        <div class="tbl"><table>
+          <thead><tr><th>Actividad</th><th class="num">Valor vigente</th><th>Qué va en "Obligado reporte del mes"</th></tr></thead>
+          <tbody>
+            <tr><td>Implementar un plan integral de dotación y fortalecimiento…</td><td class="num">0,00</td><td>0 (no tiene recursos asignados)</td></tr>
+            <tr><td>Dotación de puestos de salud de acuerdo a sus necesidades particulares</td><td class="num">3.530.210,00</td><td>Lo obligado en noviembre</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note"><strong>Cuadre:</strong> Obligado acumulado hasta el mes anterior + Obligado del mes (suma de actividades) = Acumulado obligaciones del paso 2.</p>
+        <div class="example">
+          <span class="tag">Ejemplo ilustrativo</span>
+          <p>Si a octubre había 0 obligado y el acumulado a noviembre es 1.765.105, en "Dotación de puestos de salud" va <b>1.765.105,00</b>. Observación:</p>
+          <p class="obs">Se obligó el primer pago del contrato de dotación No. ___ por la entrega de equipos al puesto de salud de ___, según acta de recibo del __/11/2026.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" id="paso-4">
+      <div class="num">4</div><h2>Meta producto</h2>
+      <div class="body">
+        <p class="where">Pestaña <b>Meta producto</b> → Indicador principal <i>Hospitales de primer nivel de atención dotados</i> (meta total 4, no acumulativo).</p>
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c4a"><span>En <b>Avance Indicador principal</b> pulsar <span class="ui">EDITAR</span>.</span></label></li>
+          <li><label><input type="checkbox" id="c4b"><span>Fila <b>2026/Noviembre</b>, casilla <b>Avance ejecutado en el mes</b>: número de centros dotados <b>y recibidos</b> en noviembre (0, 1, 2…).</span></label></li>
+          <li><label><input type="checkbox" id="c4c"><span>Casilla <b>Observación</b>: obligatoria en la práctica, también cuando el avance es 0.</span></label></li>
+          <li><label><input type="checkbox" id="c4d"><span>Pulsar <span class="ui">GUARDAR</span> y verificar <b>Total avance reportado</b>.</span></label></li>
+        </ul>
+        <div class="example">
+          <span class="tag">Ejemplo ilustrativo · avance 0</span>
+          <p class="obs">Contrato de dotación en ejecución. A 30/11/2026 no se ha recibido a satisfacción la dotación completa de ningún centro; se prevé la entrega del puesto de salud de Canangua en diciembre.</p>
+          <span class="tag">Ejemplo ilustrativo · avance 1</span>
+          <p class="obs">Se recibió a satisfacción la dotación del puesto de salud del corregimiento de ___, según acta del __/11/2026.</p>
+        </div>
+        <p class="note"><strong>Coherencia:</strong> reporta un centro como dotado solo cuando la dotación esté completa y recibida. Un pago parcial no es avance físico.</p>
+      </div>
+    </section>
+
+    <section class="step" id="paso-5">
+      <div class="num">5</div><h2>Regionalización</h2>
+      <div class="body">
+        <p class="where">Pestaña <b>Regionalización</b> → <b>Avance regionalización</b> → Fuente <i>Municipios – GUACARÍ – Propios</i> → producto → Localización <b>Valle del Cauca / Guacarí</b>.</p>
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c5a"><span>En <b>Avance Regionalización recursos y metas → Recursos</b>, pulsar <span class="ui">EDITAR</span>.</span></label></li>
+          <li><label><input type="checkbox" id="c5b"><span>Pestaña <span class="ui">Del mes</span>, fila 2026/Noviembre: Compromisos, Obligaciones y Pagos <b>del mes</b> + Observaciones.</span></label></li>
+          <li><label><input type="checkbox" id="c5c"><span>Si aparece la parte de <b>Metas</b> de la localización, registrar el mismo avance físico del paso 4.</span></label></li>
+          <li><label><input type="checkbox" id="c5d"><span>Pulsar <span class="ui">GUARDAR</span>. Arriba, la tabla por periodo (Enero, Febrero…) debe reflejar los valores.</span></label></li>
+        </ul>
+        <p class="note"><strong>Cuadre:</strong> como solo hay una localización (Guacarí), lo de este paso debe ser igual al movimiento del mes del paso 2 (acumulado de noviembre menos acumulado de octubre).</p>
+        <p>Alternativa: enlace <b>DESCARGAR PLANTILLA PARA LA FUENTE…</b> → llenar Excel → <span class="ui">EXAMINAR</span> → <span class="ui">VALIDAR</span> → <span class="ui">CARGAR</span>.</p>
+      </div>
+    </section>
+
+    <section class="step" id="paso-6">
+      <div class="num">6</div><h2>Focalización</h2>
+      <div class="body">
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c6a"><span>Pestaña <b>Focalización</b>: si muestra categorías (víctimas, grupos étnicos, mujeres, etc.), registrar el valor del mes que corresponda y guardar. Si no muestra nada, continuar.</span></label></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="step" id="paso-7">
+      <div class="num">7</div><h2>Soportes</h2>
+      <div class="body">
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c7a"><span>Pestaña <b>Soportes</b>: adjuntar en PDF los documentos del periodo.</span></label></li>
+        </ul>
+        <div class="tbl"><table>
+          <thead><tr><th>Si en el mes hubo…</th><th>Adjuntar</th></tr></thead>
+          <tbody>
+            <tr><td>Compromisos nuevos</td><td>CDP, RP y contrato o minuta</td></tr>
+            <tr><td>Obligaciones</td><td>Factura, acta de recibo o informe de supervisión</td></tr>
+            <tr><td>Pagos</td><td>Comprobante de egreso u orden de pago</td></tr>
+            <tr><td>Avance físico</td><td>Acta de entrega, registro fotográfico</td></tr>
+            <tr><td>Cambios en reservas</td><td>Acto de constitución o modificación (obligatorio)</td></tr>
+            <tr><td>Sin movimiento</td><td>Certificación de presupuesto o informe que lo explique</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="step" id="paso-8">
+      <div class="num">8</div><h2>Validar y finalizar</h2>
+      <div class="body">
+        <ul class="checks">
+          <li><label><input type="checkbox" id="c8a"><span>Pulsar el botón verde <span class="ui">Validar</span> (derecha de las pestañas) y leer los mensajes.</span></label></li>
+          <li><label><input type="checkbox" id="c8b"><span>Corregir hasta que los círculos de todas las pestañas queden llenos.</span></label></li>
+          <li><label><input type="checkbox" id="c8c"><span>Pestaña <b>Fin reporte</b>: revisar el resumen. Puedes descargar el PDF con el ícono junto a <b>Revisión</b>.</span></label></li>
+          <li><label><input type="checkbox" id="c8d"><span>Pulsar <span class="ui">FINALIZAR</span> (arriba a la derecha) antes del <b>07/12/2026</b>.</span></label></li>
+        </ul>
+        <p class="note"><strong>Después de finalizar</strong> el periodo se cierra y no se puede editar sin que lo devuelvan.</p>
+      </div>
+    </section>
+
+    <section class="errors">
+      <h2>Errores frecuentes</h2>
+      <ul>
+        <li>Poner valores del mes en <b>Avance Financiero</b>, que pide acumulados.</li>
+        <li>Poner acumulados en <b>Actividades</b> o <b>Regionalización</b>, que piden lo del mes.</li>
+        <li>Que no cuadren Avance Financiero, la suma de actividades y Regionalización.</li>
+        <li>Reportar avance físico por un pago parcial.</li>
+        <li>Observaciones vacías cuando el avance es 0.</li>
+        <li>Olvidar <span class="ui">GUARDAR</span> antes de cambiar de pestaña.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>Guía de apoyo de uso interno, basada en la pantalla del reporte en PIIP a noviembre de 2026. Los ejemplos son ilustrativos y no corresponden a cifras reales del proyecto.</footer>
+</div>
+
+<script>
+(function(){
+  var KEY='piip-guia-checks-v2';
+  var boxes=[].slice.call(document.querySelectorAll('ul.checks input'));
+  var steps=[].slice.call(document.querySelectorAll('.step'));
+  var saved={};
+  try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){}
+  boxes.forEach(function(b){ if(saved[b.id]) b.checked=true; });
+  var toc=document.getElementById('toc');
+  steps.forEach(function(s){
+    var li=document.createElement('li'), a=document.createElement('a');
+    a.href='#'+s.id;
+    a.innerHTML='<span class="n">'+s.querySelector('.num').textContent+'</span><span>'+s.querySelector('h2').textContent+'</span>';
+    li.appendChild(a); toc.appendChild(li); s._link=a;
+  });
+  function update(){
+    var done=0, state={};
+    boxes.forEach(function(b){ if(b.checked){done++; state[b.id]=1;} });
+    document.getElementById('done').textContent=done;
+    document.getElementById('total').textContent=boxes.length;
+    document.getElementById('bar').style.width=(done/boxes.length*100)+'%';
+    steps.forEach(function(s){
+      var bs=s.querySelectorAll('ul.checks input'), all=bs.length>0;
+      for(var i=0;i<bs.length;i++) if(!bs[i].checked) all=false;
+      s.classList.toggle('is-done',all); s._link.classList.toggle('done',all);
+    });
+    try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}
+  }
+  boxes.forEach(function(b){ b.addEventListener('change',update); });
+  document.getElementById('reset').addEventListener('click',function(){ boxes.forEach(function(b){ b.checked=false; }); update(); });
+  update();
+})();
+</script>

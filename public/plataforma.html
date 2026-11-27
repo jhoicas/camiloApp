@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plataforma · Banco de Proyectos</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><b>Banco de Proyectos</b><span>Administración de la plataforma</span></div>
+    <nav class="mods" aria-label="Módulos"><button type="button" class="mod" aria-current="page"><span class="ic" aria-hidden="true">⌂</span>Municipios</button></nav>
+    <div class="foot"><div class="who" id="quien"></div><button type="button" id="salir">Salir</button></div>
+  </aside>
+  <main class="main"><div class="wrap">
+    <div class="head"><div><div class="kick">Plataforma</div><h1>Municipios</h1><p>Cada municipio es un espacio aislado (tenant) con sus propios usuarios y datos.</p></div></div>
+    <div class="tw" id="lista"><p class="help" style="padding:12px">Cargando…</p></div>
+    <form class="card" id="ft" style="max-width:640px">
+      <h2>Crear municipio</h2>
+      <label>Código DANE: 5 dígitos para municipio, 2 para gobernación<input type="text" name="codigo_dane" required pattern="\d{2}|\d{5}" inputmode="numeric"></label>
+      <label>Nombre<input type="text" name="nombre" required></label>
+      <label>Departamento<input type="text" name="departamento"></label>
+      <label>Categoría (Ley 617 de 2000)
+        <select name="categoria"><option value="">—</option><option value="especial">Especial</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+      <label>Plan comercial
+        <select name="plan"><option value="esencial">Esencial</option><option value="profesional">Profesional</option><option value="integral">Integral</option></select></label>
+      <h3>Administrador del municipio</h3>
+      <label>Nombre<input type="text" name="admin_nombre" required></label>
+      <label>Correo institucional<input type="email" name="admin_email" required></label>
+      <div id="mt"></div>
+      <div><button class="b pri">Crear municipio</button></div>
+    </form>
+  </div></main>
+</div>
+<script src="/js/comun.js"></script>
+<script src="/js/plataforma.js"></script>
+</body>
+</html>

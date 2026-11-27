@@ -1,0 +1,15 @@
+node_modules/
+# Base de datos y archivos subidos: NUNCA versionar (pueden contener datos reales de municipios)
+data/
+*.db
+*.db-wal
+*.db-shm
+# Excel: solo se permiten los ficticios generados en demo/ (se regeneran con npm run demo-files)
+*.xlsx
+*.xls
+*.XLSX
+demo/
+.env
+.env.*
+# XML de la MGA: pueden traer datos reales y documentos de formuladores
+*.xml

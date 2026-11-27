@@ -1,0 +1,26 @@
+{
+  "name": "banco-proyectos-saas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Banco de Programas y Proyectos multi-municipio (esqueleto)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "sync-core": "node scripts/sync-core.js",
+    "seed": "node scripts/seed-demo.js",
+    "demo-files": "node scripts/demo-files.js",
+    "test": "node --test test/",
+    "cargar-demo": "node scripts/cargar-demo.js"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  }
+}

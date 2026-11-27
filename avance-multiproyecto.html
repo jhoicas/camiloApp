@@ -1,0 +1,656 @@
+<title>Avance Multiproyecto</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* Layout: línea de meses arriba (estado de cada periodo), carga del archivo del mes, resumen, proyectos expandibles con historial */
+:root{
+  --bg:#eef1f6; --surface:#ffffff; --sunk:#f4f6fb; --ink:#1b2340; --muted:#5d6584; --line:#d6dbe8;
+  --brand:#2b3a8c; --brand-soft:#e3e7f7;
+  --acum:#1d5fa8; --acum-soft:#dfeafa; --mes:#2f7d4f; --mes-soft:#dcf0e3;
+  --ok:#2f7d4f; --ok-soft:#dcf0e3; --bad:#b4322d; --bad-soft:#fbe4e2; --hi:#a8690f; --hi-soft:#fbefd9;
+  --f-display:"Archivo",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10142a; --surface:#181e38; --sunk:#131831; --ink:#e7eaf6; --muted:#a2a9c6; --line:#2a3256;
+  --brand:#9fb0ff; --brand-soft:#232c55; --acum:#7fb4f2; --acum-soft:#16294a; --mes:#77d39c; --mes-soft:#143323;
+  --ok:#77d39c; --ok-soft:#143323; --bad:#ff8a80; --bad-soft:#3a1d1f; --hi:#f1bd63; --hi-soft:#372a12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10142a; --surface:#181e38; --sunk:#131831; --ink:#e7eaf6; --muted:#a2a9c6; --line:#2a3256;
+  --brand:#9fb0ff; --brand-soft:#232c55; --acum:#7fb4f2; --acum-soft:#16294a; --mes:#77d39c; --mes-soft:#143323;
+  --ok:#77d39c; --ok-soft:#143323; --bad:#ff8a80; --bad-soft:#3a1d1f; --hi:#f1bd63; --hi-soft:#372a12; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15.5px;line-height:1.55}
+.in{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.notice{background:var(--hi-soft);font-size:14px}
+.notice .in{padding-block:8px}
+.notice b{color:var(--hi)}
+header.head .in{padding-block:28px 10px;display:grid;gap:8px}
+.kicker{font-family:var(--f-mono);font-size:12px;color:var(--brand);letter-spacing:.05em}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(28px,4.4vw,42px);line-height:1.08;margin:0;text-wrap:balance}
+.sub{margin:0;color:var(--muted);max-width:72ch}
+main .in{padding-block:18px 48px;display:grid;gap:20px}
+
+button{font:inherit;cursor:pointer}
+.b{font-size:14px;font-weight:600;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.b.primary{background:var(--brand);border-color:var(--brand);color:var(--surface)}
+.b:disabled{opacity:.45;cursor:default}
+.b:focus-visible,.chip:focus-visible,.month:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.drop:focus-within{outline:2px solid var(--hi);outline-offset:2px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;display:grid;gap:14px;min-width:0}
+@media (max-width:560px){.card{padding:16px}}
+.card h2{font-family:var(--f-display);font-size:20px;font-weight:700;margin:0}
+h3.lab{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px;font-weight:600}
+.help{margin:0;font-size:14px;color:var(--muted)}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:10.5px;font-weight:500;letter-spacing:.05em;padding:1px 6px;border-radius:4px;white-space:nowrap;vertical-align:1px}
+.pill.acum{background:var(--acum-soft);color:var(--acum)}
+.pill.mes{background:var(--mes-soft);color:var(--mes)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.spread{justify-content:space-between}
+
+/* Línea de meses */
+.months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+@media (max-width:900px){.months{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (max-width:460px){.months{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.month{border:1px solid var(--line);background:var(--sunk);border-radius:8px;padding:8px 6px;text-align:left;display:grid;gap:2px;color:var(--ink);min-width:0;border-top:4px solid var(--line)}
+.month b{font-size:13.5px}
+.month span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.month.has{background:var(--surface);border-top-color:var(--brand)}
+.month.bad{border-top-color:var(--bad)}
+.month.done{border-top-color:var(--ok)}
+.month[aria-pressed="true"]{outline:2px solid var(--brand);outline-offset:1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+select.b{font-weight:500}
+
+.load{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:820px){.load{grid-template-columns:minmax(0,1fr)}}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:22px;display:grid;gap:8px;place-items:center;text-align:center;background:var(--sunk);min-height:150px}
+.drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.drop strong{font-family:var(--f-display);font-size:17px}
+.drop input{max-width:100%;font-size:13.5px}
+.paste{display:grid;gap:8px}
+.paste textarea{width:100%;min-height:104px;font-family:var(--f-mono);font-size:12.5px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);resize:vertical}
+.msg{font-size:14px;margin:0;padding:8px 12px;border-radius:8px}
+.msg.ok{background:var(--ok-soft);color:var(--ok)}
+.msg.bad{background:var(--bad-soft);color:var(--bad)}
+.msg.info{background:var(--brand-soft);color:var(--brand)}
+.savebar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--brand-soft);border-radius:10px;padding:12px 14px}
+.savebar p{margin:0;flex:1;min-width:220px;font-size:14px}
+
+details.spec{border:1px solid var(--line);border-radius:10px;background:var(--sunk)}
+details.spec summary{cursor:pointer;padding:12px 16px;font-weight:600}
+details.spec .body{padding:0 16px 16px;display:grid;gap:12px}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--sunk);text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font-family:var(--f-mono);font-size:12.5px}
+pre.tpl{margin:0;font-family:var(--f-mono);font-size:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre}
+
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:2px}
+.kpi span{font-size:13px;color:var(--muted)}
+.kpi b{font-family:var(--f-display);font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi.ok b{color:var(--ok)} .kpi.bad b{color:var(--bad)} .kpi.warn b{color:var(--hi)} .kpi.rep b{color:var(--brand)}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font-size:13.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:99px;padding:5px 12px}
+.chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--surface)}
+.filters input[type=search]{flex:1;min-width:180px;font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+
+.projects{display:grid;gap:10px}
+.proj{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;overflow:hidden}
+.proj.st-bad{border-left-color:var(--bad)} .proj.st-warn{border-left-color:var(--hi)}
+.proj > summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;grid-template-columns:minmax(0,2.2fr) repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:center}
+.proj > summary::-webkit-details-marker{display:none}
+@media (max-width:900px){.proj > summary{grid-template-columns:minmax(0,1fr) auto}.proj .mcol{display:none}}
+.pname{display:grid;gap:2px;min-width:0}
+.pname b{font-size:14.5px;line-height:1.35}
+.pname span{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.mcol{display:grid;gap:1px;text-align:right}
+.mcol span{font-size:11.5px;color:var(--muted)}
+.mcol b{font-family:var(--f-mono);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.badge{font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.badge.ok{background:var(--ok-soft);color:var(--ok)} .badge.bad{background:var(--bad-soft);color:var(--bad)} .badge.warn{background:var(--hi-soft);color:var(--hi)} .badge.rep{background:var(--brand-soft);color:var(--brand)}
+.pbody{border-top:1px solid var(--line);padding:16px;display:grid;gap:16px;background:var(--sunk)}
+.repline{display:flex;gap:10px;align-items:center;font-weight:600;font-size:14.5px}
+.repline input{width:18px;height:18px;accent-color:var(--brand)}
+.issues{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.issues li{font-size:14px;border-left:3px solid var(--bad);background:var(--bad-soft);padding:7px 10px;border-radius:0 6px 6px 0}
+.issues li.warn{border-left-color:var(--hi);background:var(--hi-soft)}
+.piip{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.pbox{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:6px;min-width:0}
+.pbox h4{margin:0;font-size:13.5px}
+.pbox dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:3px 12px;font-size:13.5px}
+.pbox dt{color:var(--muted)} .pbox dd{margin:0;font-family:var(--f-mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.empty{text-align:center;color:var(--muted);padding:30px;border:1px dashed var(--line);border-radius:10px;display:grid;gap:6px}
+.empty b{color:var(--ink);font-size:16px}
+footer{color:var(--muted);font-size:13px}
+</style>
+
+<div class="notice"><div class="in"><b>Herramienta de preparación.</b> Revisa y organiza tus cifras antes de digitarlas en PIIP. No se conecta al portal. El historial mensual se guarda en esta página, visible solo para quienes tengan acceso a ella.</div></div>
+
+<header class="head"><div class="in">
+  <div class="kicker">Reporte avance ejecución · varios proyectos · seguimiento mensual</div>
+  <h1>Avance multiproyecto mes a mes</h1>
+  <p class="sub">Cada mes sube el archivo plano del periodo. La página toma los acumulados del mes anterior que ya guardaste, revisa el cuadre de cada proyecto, te dice qué digitar en PIIP y lleva el control de cuáles ya reportaste.</p>
+</div></header>
+
+<main><div class="in">
+
+  <section class="card" aria-labelledby="h-meses">
+    <div class="row spread">
+      <h2 id="h-meses">Periodos</h2>
+      <label class="row" style="font-size:14px;color:var(--muted)">Vigencia
+        <select class="b" id="year"></select>
+      </label>
+    </div>
+    <div class="months" id="months" role="group" aria-label="Meses"></div>
+    <div class="legend">
+      <span><i style="background:var(--line)"></i>Sin cargar</span>
+      <span><i style="background:var(--brand)"></i>Cargado</span>
+      <span><i style="background:var(--bad)"></i>Con errores</span>
+      <span><i style="background:var(--ok)"></i>Todos reportados en PIIP</span>
+    </div>
+    <p class="msg info" id="dbNote" hidden></p>
+  </section>
+
+  <section class="card" aria-labelledby="h-carga">
+    <h2 id="h-carga">Cargar el archivo de <span id="selName">…</span></h2>
+    <div class="load">
+      <label class="drop" id="drop">
+        <strong>Arrastra aquí el archivo del mes</strong>
+        <span class="help">.csv, .txt (separado por ; , o tabulador) o .xlsx</span>
+        <input type="file" id="file" accept=".csv,.txt,.tsv,.xlsx,.xls">
+      </label>
+      <div class="paste">
+        <label for="pasteBox" style="font-weight:600;font-size:14px">O pega el contenido (desde Excel o un .txt)</label>
+        <textarea id="pasteBox" placeholder="BPIN;CODIGO_PROCESO;PROYECTO;..."></textarea>
+        <div class="row">
+          <button type="button" class="b primary" id="btnPaste">Procesar texto pegado</button>
+          <button type="button" class="b" id="btnSample">Ver ejemplo</button>
+        </div>
+      </div>
+    </div>
+    <p class="msg" id="loadMsg" hidden></p>
+    <div class="savebar" id="saveBar" hidden>
+      <p id="saveTxt"></p>
+      <button type="button" class="b primary" id="btnSave">Guardar periodo</button>
+      <button type="button" class="b" id="btnDiscard">Descartar</button>
+    </div>
+
+    <details class="spec">
+      <summary>Estructura del archivo plano (columnas y plantillas)</summary>
+      <div class="body">
+        <p class="help">Una fila por <b>actividad</b>; los datos del proyecto se repiten en cada fila. Las columnas marcadas como <b>automática</b> puedes dejarlas vacías: se llenan con lo guardado del mes anterior (en enero, con 0). Si las llenas y no coinciden con lo guardado, la página lo marca como error.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Columna</th><th>Qué es</th><th>Tipo</th></tr></thead>
+          <tbody id="specBody"></tbody>
+        </table></div>
+        <div class="row spread">
+          <h3 class="lab" style="margin:0">Plantilla vacía</h3>
+          <button type="button" class="b" id="btnCopyTpl">Copiar plantilla</button>
+        </div>
+        <pre class="tpl" id="tpl"></pre>
+        <div class="row spread">
+          <h3 class="lab" style="margin:0">Plantilla del próximo mes</h3>
+          <button type="button" class="b" id="btnCopyNext">Copiar plantilla del próximo mes</button>
+        </div>
+        <p class="help">Copia tus proyectos y actividades del periodo que estás viendo, con los montos de noviembre en blanco, listos para llenar el mes siguiente.</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="kpis" aria-label="Resumen del periodo">
+    <div class="kpi"><span>Proyectos</span><b id="k-total">0</b></div>
+    <div class="kpi ok"><span>Listos</span><b id="k-ok">0</b></div>
+    <div class="kpi warn"><span>Con advertencias</span><b id="k-warn">0</b></div>
+    <div class="kpi bad"><span>Con errores</span><b id="k-bad">0</b></div>
+    <div class="kpi rep"><span>Reportados en PIIP</span><b id="k-rep">0</b></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-proj">
+    <div class="row spread">
+      <h2 id="h-proj">Proyectos de <span id="selName2">…</span></h2>
+      <button type="button" class="b" id="btnCopyOut">Copiar resultado para Excel</button>
+    </div>
+    <div class="filters">
+      <button type="button" class="chip" data-f="all" aria-pressed="true">Todos</button>
+      <button type="button" class="chip" data-f="bad" aria-pressed="false">Con errores</button>
+      <button type="button" class="chip" data-f="warn" aria-pressed="false">Advertencias</button>
+      <button type="button" class="chip" data-f="ok" aria-pressed="false">Listos</button>
+      <button type="button" class="chip" data-f="pend" aria-pressed="false">Sin reportar</button>
+      <input type="search" id="q" placeholder="Buscar por BPIN o nombre" aria-label="Buscar proyecto">
+    </div>
+    <p class="help" id="srcNote"></p>
+    <div class="projects" id="projects"></div>
+  </section>
+
+  <section class="card">
+    <h2>Rutina de cada mes</h2>
+    <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
+      <li>Elige el mes en <b>Periodos</b>.</li>
+      <li>Copia la <b>plantilla del próximo mes</b> desde el periodo anterior, llena los acumulados y súbela.</li>
+      <li>Corrige en tu archivo los proyectos con errores y vuelve a subirlo hasta que estén listos. Luego pulsa <b>Guardar periodo</b>.</li>
+      <li>En PIIP, abre el reporte de cada proyecto y digita los valores del recuadro <b>Para digitar en PIIP</b>.</li>
+      <li>Marca <b>Reportado en PIIP</b> en cada proyecto que finalices. El mes queda en verde cuando están todos.</li>
+    </ol>
+  </section>
+
+  <footer>Las reglas de validación son una aproximación de las del reporte de avance. El portal oficial puede tener reglas adicionales. Los datos de ejemplo son ilustrativos y no se guardan.</footer>
+</div></main>
+
+<script>
+(function(){
+  var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  var COLS=[
+    ['BPIN','Código BPIN del proyecto','texto'],
+    ['CODIGO_PROCESO','Código del proceso de reporte (EJ-SYC-…)','texto'],
+    ['PROYECTO','Nombre corto del proyecto','texto'],
+    ['APROPIACION_VIGENTE','Apropiación vigente del proyecto','monto'],
+    ['COMP_ACUM_ANT','Compromisos acumulados al mes anterior','monto · automática'],
+    ['OBLIG_ACUM_ANT','Obligaciones acumuladas al mes anterior','monto · automática'],
+    ['PAGOS_ACUM_ANT','Pagos acumulados al mes anterior','monto · automática'],
+    ['COMP_ACUM','Compromisos acumulados al mes que reportas','monto'],
+    ['OBLIG_ACUM','Obligaciones acumuladas al mes que reportas','monto'],
+    ['PAGOS_ACUM','Pagos acumulados al mes que reportas','monto'],
+    ['META_TOTAL','Meta total del indicador principal','número'],
+    ['AVANCE_META_MES','Avance físico del indicador en el mes','número'],
+    ['OBS_META','Observación del avance físico','texto'],
+    ['ACTIVIDAD','Nombre de la actividad (escríbelo igual cada mes)','texto'],
+    ['VALOR_VIGENTE_ACT','Valor vigente de la actividad','monto'],
+    ['OBLIG_ANT_ACT','Obligado acumulado de la actividad al mes anterior','monto · automática'],
+    ['OBLIG_MES_ACT','Obligado de la actividad en el mes','monto'],
+    ['OBS_ACT','Observación de la actividad','texto']
+  ];
+  var KEYS=COLS.map(function(c){return c[0]});
+  var AUTO=['COMP_ACUM_ANT','OBLIG_ACUM_ANT','PAGOS_ACUM_ANT','OBLIG_ANT_ACT'];
+  var REQUIRED=KEYS.filter(function(k){return AUTO.indexOf(k)<0});
+
+  var SAMPLE=[
+    KEYS.join(';'),
+    '202500000030372;EJ-SYC-76318-0124;Mejoramiento de 4 centros de salud;3.530.210,00;0;0;0;3.530.210,00;1.765.105,00;1.765.105,00;4;0;Contrato en ejecución, sin centro completo recibido;Implementar un plan integral de dotación;0;0;0;',
+    '202500000030372;EJ-SYC-76318-0124;Mejoramiento de 4 centros de salud;3.530.210,00;0;0;0;3.530.210,00;1.765.105,00;1.765.105,00;4;0;Contrato en ejecución, sin centro completo recibido;Dotación de puestos de salud;3.530.210,00;0;1.765.105,00;Primer pago contrato de dotación',
+    '2024763180038;EJ-SYC-76318-0130;Aseguramiento y prestación de servicios de salud;250.000.000,00;180.000.000,00;120.000.000,00;110.000.000,00;200.000.000,00;150.000.000,00;140.000.000,00;12;1;Informe mensual de gestión entregado;Gestión del aseguramiento;150.000.000,00;80.000.000,00;20.000.000,00;Pago a contratistas',
+    '2024763180038;EJ-SYC-76318-0130;Aseguramiento y prestación de servicios de salud;250.000.000,00;180.000.000,00;120.000.000,00;110.000.000,00;200.000.000,00;150.000.000,00;140.000.000,00;12;1;Informe mensual de gestión entregado;Vigilancia de la prestación;100.000.000,00;40.000.000,00;10.000.000,00;Visitas de auditoría',
+    '202500000006209;EJ-SYC-76318-0131;Plan integral de seguridad y convivencia PISCC;90.000.000,00;60.000.000,00;40.000.000,00;40.000.000,00;60.000.000,00;55.000.000,00;58.000.000,00;3;0;;Apoyo logístico a organismos de seguridad;90.000.000,00;40.000.000,00;10.000.000,00;Suministro de combustible',
+    '2024763180049;EJ-SYC-76318-0132;Consejo municipal de gestión del riesgo;45.000.000,00;20.000.000,00;15.000.000,00;15.000.000,00;30.000.000,00;25.000.000,00;25.000.000,00;1;0;Plan en ejecución, entrega en diciembre;Actualización del plan municipal de gestión del riesgo;45.000.000,00;15.000.000,00;10.000.000,00;Segundo pago consultoría',
+    '2024763180039;EJ-SYC-76318-0133;Procesos bibliotecarios, artísticos y culturales;70.000.000,00;70.000.000,00;50.000.000,00;50.000.000,00;70.000.000,00;50.000.000,00;50.000.000,00;10;0;Sin actividades nuevas en el mes;Talleres artísticos;70.000.000,00;50.000.000,00;0;Sin obligaciones en el mes'
+  ].join('\n');
+
+  var $=function(id){return document.getElementById(id)};
+  var fmt=function(n){return (isFinite(n)?n:0).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})};
+  var cents=function(n){return Math.round(n*100)};
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]})}
+  function parseNum(v){
+    if(typeof v==='number') return v;
+    var s=String(v==null?'':v).replace(/[\s$]/g,''); if(!s) return 0;
+    if(s.indexOf(',')>-1){ s=s.replace(/\./g,'').replace(',','.'); }
+    else if(/^-?\d{1,3}(\.\d{3})+$/.test(s)){ s=s.replace(/\./g,''); }
+    var n=Number(s); return isFinite(n)?n:NaN;
+  }
+  function isBlank(v){return v==null||String(v).trim()===''}
+  function normKey(k){return String(k||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'')}
+  function normName(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase().replace(/\s+/g,' ')}
+  function pName(id){var p=id.split('-');return MESES[+p[1]-1]+' '+p[0]}
+  function prevId(id){var p=id.split('-'),y=+p[0],m=+p[1]-1; if(m<1){m=12;y--;} return y+'-'+(m<10?'0':'')+m}
+  function nextId(id){var p=id.split('-'),y=+p[0],m=+p[1]+1; if(m>12){m=1;y++;} return y+'-'+(m<10?'0':'')+m}
+
+  // ---------- estado ----------
+  var db=null, periods={}, sel='2026-11', view=null, filter='all';
+  // view = {source:'db'|'file'|'sample', label, rows, data:[...], unsaved:bool, reportados:{}}
+
+  // ---------- spec y plantilla ----------
+  $('specBody').innerHTML=COLS.map(function(c){return '<tr><td><code>'+c[0]+'</code></td><td>'+esc(c[1])+'</td><td>'+esc(c[2])+'</td></tr>'}).join('');
+  var TPL=KEYS.join(';')+'\n'+'202500000030372;EJ-SYC-76318-0124;Mejoramiento de 4 centros de salud;3.530.210,00;;;;3.530.210,00;1.765.105,00;1.765.105,00;4;0;Observación del avance;Dotación de puestos de salud;3.530.210,00;;1.765.105,00;Observación de la actividad';
+  $('tpl').textContent=TPL;
+
+  // ---------- lectura ----------
+  function parseDelimited(text){
+    text=text.replace(/^﻿/,'');
+    var first=text.split(/\r?\n/)[0]||'', sep=';', best=-1;
+    ['\t',';',','].forEach(function(c){var n=first.split(c).length; if(n>best){best=n;sep=c}});
+    var rows=[], row=[], cur='', q=false;
+    for(var i=0;i<text.length;i++){
+      var ch=text[i];
+      if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+      else if(ch==='"') q=true;
+      else if(ch===sep){ row.push(cur); cur=''; }
+      else if(ch==='\n'||ch==='\r'){ if(ch==='\r'&&text[i+1]==='\n') i++; row.push(cur); rows.push(row); row=[]; cur=''; }
+      else cur+=ch;
+    }
+    if(cur!==''||row.length){ row.push(cur); rows.push(row); }
+    return rows.filter(function(r){return r.some(function(x){return String(x).trim()!==''})});
+  }
+  function rowsToObjects(rows){
+    if(!rows.length) throw new Error('El archivo está vacío.');
+    var head=rows[0].map(normKey);
+    var missing=REQUIRED.filter(function(k){return head.indexOf(k)<0});
+    if(missing.length) throw new Error('Faltan columnas: '+missing.join(', ')+'. Revisa la estructura del archivo plano.');
+    if(rows.length<2) throw new Error('El archivo solo tiene la fila de encabezados.');
+    return rows.slice(1).map(function(r,i){
+      var o={_line:i+2}; KEYS.forEach(function(k){var j=head.indexOf(k); o[k]=j<0||r[j]==null?'':r[j];}); return o;
+    });
+  }
+
+  // Completa los acumulados anteriores desde el periodo guardado
+  function fillAnt(objs,pid){
+    var jan=pid.split('-')[1]==='01';
+    var prev=periods[prevId(pid)], pm={};
+    if(prev&&prev.resumen) prev.resumen.forEach(function(r){pm[r.bpin]=r});
+    var prevLabel=pName(prevId(pid));
+    return objs.map(function(src){
+      var o={}; Object.keys(src).forEach(function(k){o[k]=src[k]}); o._notes=[]; o._errs=[];
+      var b=String(o.BPIN).trim(), pr=pm[b];
+      [['COMP_ACUM_ANT','c'],['OBLIG_ACUM_ANT','o'],['PAGOS_ACUM_ANT','pg']].forEach(function(x){
+        var exp=jan?0:(pr?pr[x[1]]:null);
+        if(isBlank(o[x[0]])){ o[x[0]]=exp==null?0:exp; if(exp==null) o._notes.push('assumed'); }
+        else if(exp!=null&&cents(parseNum(o[x[0]]))!==cents(exp)) o._errs.push(x[0]+' del archivo ('+fmt(parseNum(o[x[0]]))+') no coincide con lo guardado en '+(jan?'el cierre (enero empieza en 0)':prevLabel)+' ('+fmt(exp)+').');
+      });
+      var pa=null;
+      if(pr&&pr.acts) pr.acts.forEach(function(a){ if(normName(a.name)===normName(o.ACTIVIDAD)) pa=a; });
+      var expA=jan?0:(pa?pa.ant+pa.mes:(pr?0:null));
+      if(isBlank(o.OBLIG_ANT_ACT)){ o.OBLIG_ANT_ACT=expA==null?0:expA; if(pr&&!pa&&!jan) o._notes.push('newact'); }
+      else if(expA!=null&&cents(parseNum(o.OBLIG_ANT_ACT))!==cents(expA)) o._errs.push('Actividad "'+o.ACTIVIDAD+'": OBLIG_ANT_ACT del archivo ('+fmt(parseNum(o.OBLIG_ANT_ACT))+') no coincide con lo guardado ('+fmt(expA)+').');
+      return o;
+    });
+  }
+
+  function analyze(objs,pid){
+    var map={}, order=[];
+    objs.forEach(function(o){ var b=String(o.BPIN).trim(); if(!map[b]){map[b]={rows:[]};order.push(b);} map[b].rows.push(o); });
+    return order.map(function(b){
+      var rows=map[b].rows, f=rows[0], E=[], W=[];
+      if(!b) E.push('Fila '+f._line+': falta el BPIN.');
+      rows.forEach(function(r){ (r._errs||[]).forEach(function(e){E.push(e)}); });
+      if(rows.some(function(r){return (r._notes||[]).indexOf('assumed')>-1})) W.push('No hay datos guardados de '+pName(prevId(pid))+' para este proyecto: se tomó 0 como acumulado anterior. Carga y guarda primero el mes anterior, o llena las columnas *_ANT.');
+      rows.forEach(function(r){ if((r._notes||[]).indexOf('newact')>-1) W.push('Actividad "'+r.ACTIVIDAD+'" no estaba en '+pName(prevId(pid))+'. Si cambió de nombre, escríbela igual que antes.'); });
+      var num={};
+      ['APROPIACION_VIGENTE','COMP_ACUM_ANT','OBLIG_ACUM_ANT','PAGOS_ACUM_ANT','COMP_ACUM','OBLIG_ACUM','PAGOS_ACUM','META_TOTAL','AVANCE_META_MES'].forEach(function(k){
+        num[k]=parseNum(f[k]); if(isNaN(num[k])){ E.push('Fila '+f._line+': '+k+' no es un número válido ("'+f[k]+'").'); num[k]=0; }
+      });
+      ['CODIGO_PROCESO','APROPIACION_VIGENTE','COMP_ACUM','OBLIG_ACUM','PAGOS_ACUM','AVANCE_META_MES','META_TOTAL'].forEach(function(k){
+        var vals={}; rows.forEach(function(r){vals[String(r[k]).trim()]=1});
+        if(Object.keys(vals).length>1) E.push(k+' tiene valores distintos entre las filas del proyecto; debe repetirse igual.');
+      });
+      var acts=rows.map(function(r){
+        var a={name:String(r.ACTIVIDAD||'').trim(),vig:parseNum(r.VALOR_VIGENTE_ACT),ant:parseNum(r.OBLIG_ANT_ACT),mes:parseNum(r.OBLIG_MES_ACT),obs:String(r.OBS_ACT||'').trim(),line:r._line};
+        if(!a.name) E.push('Fila '+a.line+': falta el nombre de la actividad.');
+        ['vig','ant','mes'].forEach(function(k){ if(isNaN(a[k])){ E.push('Fila '+a.line+': un monto de la actividad no es válido.'); a[k]=0; } });
+        if(a.mes<0) E.push('Fila '+a.line+': el obligado del mes no puede ser negativo.');
+        if(cents(a.ant+a.mes)>cents(a.vig)) E.push('Actividad "'+a.name+'": obligado acumulado ('+fmt(a.ant+a.mes)+') supera su valor vigente ('+fmt(a.vig)+').');
+        if(a.mes>0&&!a.obs) E.push('Actividad "'+a.name+'": falta la observación.');
+        return a;
+      });
+      var ap=num.APROPIACION_VIGENTE,c=num.COMP_ACUM,o=num.OBLIG_ACUM,pg=num.PAGOS_ACUM,c0=num.COMP_ACUM_ANT,o0=num.OBLIG_ACUM_ANT,p0=num.PAGOS_ACUM_ANT;
+      var sumMes=0,sumAnt=0,sumVig=0; acts.forEach(function(a){sumMes+=a.mes;sumAnt+=a.ant;sumVig+=a.vig});
+      if(cents(c)>cents(ap)) E.push('Compromisos acumulados ('+fmt(c)+') superan la apropiación vigente ('+fmt(ap)+').');
+      if(cents(o)>cents(c)) E.push('Obligaciones acumuladas ('+fmt(o)+') superan los compromisos ('+fmt(c)+').');
+      if(cents(pg)>cents(o)) E.push('Pagos acumulados ('+fmt(pg)+') superan las obligaciones ('+fmt(o)+').');
+      if(cents(c)<cents(c0)) W.push('Compromisos bajaron frente al mes anterior ('+fmt(c0)+' → '+fmt(c)+'). Solo es válido si hubo liberaciones.');
+      if(cents(o)<cents(o0)) E.push('Obligaciones acumuladas bajaron frente al mes anterior ('+fmt(o0)+' → '+fmt(o)+').');
+      if(cents(pg)<cents(p0)) E.push('Pagos acumulados bajaron frente al mes anterior ('+fmt(p0)+' → '+fmt(pg)+').');
+      if(cents(sumAnt)!==cents(o0)) E.push('La suma del obligado anterior de las actividades ('+fmt(sumAnt)+') no coincide con el acumulado anterior del proyecto ('+fmt(o0)+').');
+      if(cents(o0+sumMes)!==cents(o)) E.push('No cuadra: acumulado anterior ('+fmt(o0)+') + obligado del mes ('+fmt(sumMes)+') = '+fmt(o0+sumMes)+', distinto de OBLIG_ACUM ('+fmt(o)+').');
+      if(cents(sumVig)!==cents(ap)) W.push('La suma del valor vigente de las actividades ('+fmt(sumVig)+') no coincide con la apropiación vigente ('+fmt(ap)+').');
+      var mt=num.META_TOTAL, mm=num.AVANCE_META_MES;
+      if(mm<0||mm>mt) E.push('Avance físico del mes ('+mm+') debe estar entre 0 y la meta total ('+mt+').');
+      if(!String(f.OBS_META||'').trim()) E.push('Falta la observación del avance físico (OBS_META), aunque el avance sea 0.');
+      if(mm>0&&sumMes===0) W.push('Hay avance físico pero no hay obligaciones en el mes. Verifica que lo reportado esté recibido.');
+      if(mm===0&&sumMes>0) W.push('Hay obligaciones en el mes pero avance físico 0. Explícalo en la observación.');
+      return {bpin:b,proceso:String(f.CODIGO_PROCESO||'').trim(),nombre:String(f.PROYECTO||'').trim(),ap:ap,mt:mt,mm:mm,obsMeta:String(f.OBS_META||'').trim(),
+        c:c,o:o,pg:pg,c0:c0,o0:o0,p0:p0,mesC:c-c0,mesO:o-o0,mesP:pg-p0,sumMes:sumMes,acts:acts,E:E,W:W,st:E.length?'bad':(W.length?'warn':'ok')};
+    });
+  }
+
+  function resumenOf(data){
+    return data.map(function(p){return {bpin:p.bpin,nombre:p.nombre,proceso:p.proceso,ap:p.ap,mt:p.mt,c:p.c,o:p.o,pg:p.pg,mesC:p.mesC,mesO:p.mesO,mesP:p.mesP,mm:p.mm,st:p.st,nE:p.E.length,
+      acts:p.acts.map(function(a){return {name:a.name,vig:a.vig,ant:a.ant,mes:a.mes}})}});
+  }
+  function cleanRows(rows){
+    return rows.map(function(r){var o={}; KEYS.forEach(function(k){o[k]=r[k]}); o._line=r._line; return o;});
+  }
+
+  // ---------- render ----------
+  function renderMonths(){
+    var y=sel.split('-')[0];
+    var years={}; years[y]=1; years['2025']=1; years['2026']=1; years['2027']=1; Object.keys(periods).forEach(function(k){years[k.split('-')[0]]=1});
+    var ys=Object.keys(years).sort();
+    $('year').innerHTML=ys.map(function(v){return '<option'+(v===y?' selected':'')+'>'+v+'</option>'}).join('');
+    $('months').innerHTML=MESES.map(function(m,i){
+      var id=y+'-'+(i<9?'0':'')+(i+1), p=periods[id], cls='month', info='Sin cargar';
+      if(p&&p.resumen){
+        var n=p.resumen.length, bad=p.resumen.filter(function(r){return r.st==='bad'}).length;
+        var rep=p.resumen.filter(function(r){return p.reportados&&p.reportados[r.bpin]}).length;
+        cls+=' has'+(rep===n&&n>0?' done':(bad?' bad':''));
+        info=rep+'/'+n+' reportados';
+      }
+      return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(id===sel)+'"><b>'+m.slice(0,3)+'</b><span>'+info+'</span></button>';
+    }).join('');
+    $('selName').textContent=pName(sel); $('selName2').textContent=pName(sel);
+  }
+
+  function reported(b){return !!(view&&view.source==='db'&&periods[sel]&&periods[sel].reportados&&periods[sel].reportados[b])}
+
+  function historyFor(b){
+    return Object.keys(periods).sort().filter(function(id){return periods[id].resumen&&periods[id].resumen.some(function(r){return r.bpin===b})}).map(function(id){
+      var r=periods[id].resumen.filter(function(x){return x.bpin===b})[0];
+      return {id:id,r:r,rep:!!(periods[id].reportados&&periods[id].reportados[b])};
+    });
+  }
+
+  function renderProjects(){
+    var data=view?view.data:[];
+    var q=$('q').value.trim().toLowerCase();
+    $('k-total').textContent=data.length;
+    $('k-ok').textContent=data.filter(function(p){return p.st==='ok'}).length;
+    $('k-warn').textContent=data.filter(function(p){return p.st==='warn'}).length;
+    $('k-bad').textContent=data.filter(function(p){return p.st==='bad'}).length;
+    $('k-rep').textContent=data.filter(function(p){return reported(p.bpin)}).length;
+    var list=data.filter(function(p){
+      if(filter==='pend'){ if(reported(p.bpin)) return false; }
+      else if(filter!=='all'&&p.st!==filter) return false;
+      return !q||p.bpin.toLowerCase().indexOf(q)>-1||p.nombre.toLowerCase().indexOf(q)>-1;
+    });
+    if(!view){
+      $('projects').innerHTML='<div class="empty"><b>Sin datos para '+esc(pName(sel))+'</b><span>Sube el archivo plano de este mes arriba, o pulsa "Ver ejemplo" para ver cómo funciona.</span></div>';
+      $('srcNote').textContent=''; return;
+    }
+    var txt={ok:'Listo',warn:'Advertencias',bad:'Errores'};
+    $('projects').innerHTML=list.length?list.map(function(p){
+      var rep=reported(p.bpin);
+      var issues=p.E.map(function(e){return '<li>'+esc(e)+'</li>'}).join('')+p.W.map(function(w){return '<li class="warn">'+esc(w)+'</li>'}).join('');
+      var acts=p.acts.map(function(a){return '<tr><td>'+esc(a.name)+'</td><td class="n">'+fmt(a.vig)+'</td><td class="n">'+fmt(a.ant)+'</td><td class="n">'+fmt(a.mes)+'</td><td>'+esc(a.obs||'—')+'</td></tr>'}).join('');
+      var hist=historyFor(p.bpin);
+      var histHtml=hist.length?'<div><h3 class="lab">Historial guardado</h3><div class="tbl"><table style="min-width:640px"><thead><tr><th>Mes</th><th class="n">Compromisos acum.</th><th class="n">Obligaciones acum.</th><th class="n">Pagos acum.</th><th class="n">Obligado del mes</th><th class="n">Meta mes</th><th>PIIP</th></tr></thead><tbody>'+
+        hist.map(function(h){return '<tr><td>'+esc(pName(h.id))+'</td><td class="n">'+fmt(h.r.c)+'</td><td class="n">'+fmt(h.r.o)+'</td><td class="n">'+fmt(h.r.pg)+'</td><td class="n">'+fmt(h.r.mesO)+'</td><td class="n">'+esc(h.r.mm)+'</td><td>'+(h.rep?'Reportado':'Pendiente')+'</td></tr>'}).join('')+
+        '</tbody></table></div></div>':'';
+      var repCtl=view.source==='db'
+        ?'<label class="repline"><input type="checkbox" class="repchk" data-b="'+esc(p.bpin)+'"'+(rep?' checked':'')+(db?'':' disabled')+'> Reportado en PIIP</label>'
+        :'<p class="help">Guarda el periodo para poder marcar los proyectos como reportados.</p>';
+      return '<details class="proj st-'+p.st+'"'+(p.st==='bad'?' open':'')+'>'+
+        '<summary><div class="pname"><b>'+esc(p.nombre||'(sin nombre)')+'</b><span>BPIN '+esc(p.bpin)+' · '+esc(p.proceso)+'</span></div>'+
+        '<div class="mcol"><span>Compromisos acum.</span><b>'+fmt(p.c)+'</b></div>'+
+        '<div class="mcol"><span>Obligaciones acum.</span><b>'+fmt(p.o)+'</b></div>'+
+        '<div class="mcol"><span>Obligado del mes</span><b>'+fmt(p.sumMes)+'</b></div>'+
+        '<div class="mcol"><span>Meta mes</span><b>'+esc(p.mm)+' / '+esc(p.mt)+'</b></div>'+
+        '<span class="badges"><span class="badge '+p.st+'">'+txt[p.st]+(p.E.length?' · '+p.E.length:'')+'</span>'+(rep?'<span class="badge rep">Reportado</span>':'')+'</span></summary>'+
+        '<div class="pbody">'+repCtl+
+          (issues?'<div><h3 class="lab">Qué corregir</h3><ul class="issues">'+issues+'</ul></div>':'')+
+          '<div><h3 class="lab">Para digitar en PIIP · '+esc(pName(sel))+'</h3><div class="piip">'+
+            '<div class="pbox"><h4>Financiero · Avance Financiero <span class="pill acum">ACUM.</span></h4><dl><dt>Acumulado compromisos</dt><dd>'+fmt(p.c)+'</dd><dt>Acumulado obligaciones</dt><dd>'+fmt(p.o)+'</dd><dt>Acumulado pagos</dt><dd>'+fmt(p.pg)+'</dd></dl></div>'+
+            '<div class="pbox"><h4>Meta producto <span class="pill mes">MES</span></h4><dl><dt>Avance ejecutado en el mes</dt><dd>'+esc(p.mm)+'</dd><dt>Meta total</dt><dd>'+esc(p.mt)+'</dd></dl><p class="help">'+esc(p.obsMeta||'Sin observación')+'</p></div>'+
+            '<div class="pbox"><h4>Regionalización · Del mes <span class="pill mes">MES</span></h4><dl><dt>Compromisos</dt><dd>'+fmt(p.mesC)+'</dd><dt>Obligaciones</dt><dd>'+fmt(p.mesO)+'</dd><dt>Pagos</dt><dd>'+fmt(p.mesP)+'</dd></dl></div>'+
+          '</div></div>'+
+          '<div><h3 class="lab">Actividades · obligado reporte del mes <span class="pill mes">MES</span></h3><div class="tbl"><table style="min-width:620px"><thead><tr><th>Actividad</th><th class="n">Valor vigente</th><th class="n">Obligado acum. anterior</th><th class="n">Obligado del mes</th><th>Observación</th></tr></thead><tbody>'+acts+'</tbody></table></div></div>'+
+          histHtml+
+        '</div></details>';
+    }).join(''):'<div class="empty"><span>Ningún proyecto coincide con el filtro.</span></div>';
+    var note={db:'Datos guardados de '+pName(sel)+' (archivo: '+(view.label||'—')+(periods[sel]&&periods[sel].cargadoEn?', '+new Date(periods[sel].cargadoEn).toLocaleString('es-CO'):'')+').',
+      file:'Archivo sin guardar: '+view.label+'.', sample:'Datos de ejemplo, ilustrativos. No se guardan.'}[view.source];
+    $('srcNote').textContent=note;
+  }
+
+  function renderSaveBar(){
+    var bar=$('saveBar');
+    if(!view||!view.unsaved){ bar.hidden=true; return; }
+    bar.hidden=false;
+    var exists=!!periods[sel];
+    if(view.source==='sample'){ $('saveTxt').textContent='Estás viendo el ejemplo. Sube tu propio archivo para guardarlo como '+pName(sel)+'.'; $('btnSave').hidden=true; return; }
+    $('btnSave').hidden=false;
+    $('btnSave').disabled=!db;
+    var bad=view.data.filter(function(p){return p.st==='bad'}).length;
+    $('saveTxt').textContent=(db?'':'El guardado no está disponible en esta vista. ')+(exists?'Ya hay datos de '+pName(sel)+': guardar los reemplaza. ':'')+(bad?bad+' proyecto(s) con errores; puedes guardar igual y corregir después.':'Todo listo para guardar.');
+    $('btnSave').textContent=exists?'Reemplazar '+pName(sel):'Guardar '+pName(sel);
+  }
+
+  function renderAll(){ renderMonths(); renderSaveBar(); renderProjects(); }
+
+  function showStored(){
+    var p=periods[sel];
+    if(p&&p.filas){ view={source:'db',label:p.archivo,rows:p.filas,data:analyze(p.filas,sel),unsaved:false}; }
+    else view=null;
+  }
+
+  // ---------- carga ----------
+  function msg(kind,text){ var m=$('loadMsg'); m.hidden=!text; m.className='msg '+kind; m.textContent=text||''; }
+  function loadObjs(objs,label,source){
+    var rows=source==='sample'?objs:fillAnt(objs,sel);
+    if(source==='sample') rows=fillAnt(objs,sel);
+    view={source:source,label:label,rows:rows,data:analyze(rows,sel),unsaved:true};
+    msg('ok','Se leyeron '+objs.length+' filas y '+view.data.length+' proyectos de '+label+' para '+pName(sel)+'.');
+    renderAll();
+  }
+  function fail(e){ msg('bad',e.message||String(e)); }
+
+  function handleFile(file){
+    if(!file) return;
+    var name=file.name.toLowerCase(), reader=new FileReader();
+    if(/\.(xlsx|xls)$/.test(name)){
+      if(typeof XLSX==='undefined'){ fail(new Error('No se pudo cargar el lector de Excel. Guarda el archivo como CSV y vuelve a intentarlo.')); return; }
+      reader.onload=function(){ try{ var wb=XLSX.read(new Uint8Array(reader.result),{type:'array'}); var ws=wb.Sheets[wb.SheetNames[0]]; var rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}).filter(function(r){return r.some(function(x){return String(x).trim()!==''})}); loadObjs(rowsToObjects(rows),file.name,'file'); }catch(e){fail(e)} };
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.onload=function(){ try{ var t=reader.result; if(t.indexOf('�')>-1){ var r2=new FileReader(); r2.onload=function(){ try{loadObjs(rowsToObjects(parseDelimited(r2.result)),file.name,'file')}catch(e){fail(e)} }; r2.readAsText(file,'windows-1252'); return; } loadObjs(rowsToObjects(parseDelimited(t)),file.name,'file'); }catch(e){fail(e)} };
+      reader.readAsText(file,'utf-8');
+    }
+  }
+
+  $('file').addEventListener('change',function(){ handleFile(this.files[0]); this.value=''; });
+  var drop=$('drop');
+  ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
+  ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
+  drop.addEventListener('drop',function(e){ handleFile(e.dataTransfer.files[0]); });
+  $('btnPaste').addEventListener('click',function(){ var t=$('pasteBox').value; if(!t.trim()){fail(new Error('Pega primero el contenido del archivo.'));return;} try{loadObjs(rowsToObjects(parseDelimited(t)),'el texto pegado','file')}catch(e){fail(e)} });
+  $('btnSample').addEventListener('click',function(){ loadObjs(rowsToObjects(parseDelimited(SAMPLE)),'el ejemplo','sample'); });
+  $('btnDiscard').addEventListener('click',function(){ showStored(); msg('',''); renderAll(); });
+
+  $('btnSave').addEventListener('click',async function(){
+    if(!db||!view||view.source!=='file') return;
+    var btn=this; btn.disabled=true; btn.textContent='Guardando…';
+    var old=periods[sel], keep={};
+    var data=view.data;
+    if(old&&old.reportados) data.forEach(function(p){ if(old.reportados[p.bpin]) keep[p.bpin]=true; });
+    var body={periodo:sel,archivo:view.label,cargadoEn:new Date().toISOString(),filas:cleanRows(view.rows),resumen:resumenOf(data),reportados:keep};
+    try{
+      await db.doc('periodos/'+sel).set(body);
+      periods[sel]=body; view={source:'db',label:body.archivo,rows:body.filas,data:analyze(body.filas,sel),unsaved:false};
+      msg('ok',pName(sel)+' guardado. El mes siguiente tomará estos acumulados como punto de partida.');
+    }catch(e){
+      msg('bad', e&&e.code==='invalid_argument'?'No se pudo guardar: el archivo es demasiado grande o no tienes permiso de escritura en esta página.':(e&&e.code==='quota_exceeded'?'No se pudo guardar: se llenó el espacio de la página.':'No se pudo guardar. Intenta de nuevo en un momento.'));
+    }
+    renderAll();
+  });
+
+  // ---------- interacción ----------
+  $('months').addEventListener('click',function(e){
+    var b=e.target.closest('.month'); if(!b) return;
+    var lost=view&&view.unsaved&&view.source==='file';
+    sel=b.getAttribute('data-id'); showStored();
+    msg(lost?'info':'',lost?'Se descartó el archivo sin guardar del mes anterior que estabas viendo.':'');
+    renderAll();
+  });
+  $('year').addEventListener('change',function(){ sel=this.value+'-'+sel.split('-')[1]; showStored(); msg('',''); renderAll(); });
+  [].forEach.call(document.querySelectorAll('.chip'),function(ch){
+    ch.addEventListener('click',function(){ filter=ch.getAttribute('data-f'); [].forEach.call(document.querySelectorAll('.chip'),function(x){x.setAttribute('aria-pressed',x===ch?'true':'false')}); renderProjects(); });
+  });
+  $('q').addEventListener('input',renderProjects);
+
+  $('projects').addEventListener('change',async function(e){
+    var cb=e.target.closest('.repchk'); if(!cb||!db) return;
+    var b=cb.getAttribute('data-b'), val=cb.checked, patch={reportados:{}};
+    patch.reportados[b]=val; cb.disabled=true;
+    try{
+      await db.doc('periodos/'+sel).update(patch);
+      if(!periods[sel].reportados) periods[sel].reportados={};
+      periods[sel].reportados[b]=val;
+    }catch(err){ cb.checked=!val; msg('bad','No se pudo marcar el proyecto. Revisa tu permiso de escritura e intenta de nuevo.'); }
+    cb.disabled=false; renderMonths();
+    var open=[].map.call(document.querySelectorAll('.proj[open] .repchk'),function(x){return x.getAttribute('data-b')});
+    renderProjects();
+    [].forEach.call(document.querySelectorAll('.repchk'),function(x){ if(open.indexOf(x.getAttribute('data-b'))>-1) x.closest('details').open=true; });
+  });
+
+  function copyText(text,btn){
+    var old=btn.textContent;
+    function done(ok){ btn.textContent=ok?'Copiado':'Selecciona y copia con Ctrl+C'; setTimeout(function(){btn.textContent=old},1800); }
+    function fallback(){ var ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); var ok=false; try{ok=document.execCommand('copy')}catch(e){} document.body.removeChild(ta); done(ok); }
+    try{ navigator.clipboard.writeText(text).then(function(){done(true)},fallback); }catch(e){ fallback(); }
+  }
+  $('btnCopyTpl').addEventListener('click',function(){ copyText(TPL,this); });
+  $('btnCopyNext').addEventListener('click',function(){
+    if(!view){ copyText(TPL,this); return; }
+    var lines=[KEYS.join(';')];
+    view.rows.forEach(function(r){
+      lines.push(KEYS.map(function(k){
+        if(['BPIN','CODIGO_PROCESO','PROYECTO','ACTIVIDAD'].indexOf(k)>-1) return String(r[k]).replace(/;/g,',');
+        if(k==='APROPIACION_VIGENTE'||k==='VALOR_VIGENTE_ACT'||k==='META_TOTAL') return k==='META_TOTAL'?String(r[k]):fmt(parseNum(r[k]));
+        return '';
+      }).join(';'));
+    });
+    copyText(lines.join('\n'),this);
+  });
+  $('btnCopyOut').addEventListener('click',function(){
+    if(!view) return;
+    var h=['PERIODO','BPIN','CODIGO_PROCESO','PROYECTO','ESTADO','REPORTADO','COMP_ACUM','OBLIG_ACUM','PAGOS_ACUM','OBLIGADO_MES_ACTIVIDADES','REG_COMP_MES','REG_OBLIG_MES','REG_PAGOS_MES','AVANCE_META_MES','ERRORES','ADVERTENCIAS'];
+    var lines=[h.join('\t')].concat(view.data.map(function(p){
+      return [pName(sel),p.bpin,p.proceso,p.nombre,{ok:'Listo',warn:'Advertencias',bad:'Errores'}[p.st],reported(p.bpin)?'Sí':'No',fmt(p.c),fmt(p.o),fmt(p.pg),fmt(p.sumMes),fmt(p.mesC),fmt(p.mesO),fmt(p.mesP),p.mm,p.E.join(' | '),p.W.join(' | ')].map(function(x){return String(x).replace(/\t|\n/g,' ')}).join('\t');
+    }));
+    copyText(lines.join('\n'),this);
+  });
+
+  // ---------- arranque ----------
+  renderAll();
+
+  (async function(){
+    var note=$('dbNote');
+    try{ db=window.claude&&window.claude.use?await window.claude.use('db'):null; }catch(e){ db=null; }
+    if(!db){ note.hidden=false; note.textContent='El historial no está disponible en esta vista: puedes revisar archivos, pero no guardar meses ni marcar proyectos como reportados.'; renderAll(); return; }
+    var first=true;
+    var timer=setTimeout(function(){ note.hidden=false; note.textContent='Todavía no se pudo leer el historial guardado. Si acabas de abrir la página, espera unos segundos.'; },10000);
+    db.collection('periodos').onSnapshot(function(snap){
+      var next={}; snap.docs.forEach(function(d){ next[d.id]=d.data(); });
+      periods=next;
+      if(!snap.metadata.fromCache){ clearTimeout(timer); note.hidden=true; }
+      if(first){
+        first=false;
+        if(!periods[sel]){ var ks=Object.keys(periods).sort(); if(ks.length) sel=ks[ks.length-1]; }
+      }
+      if(!view||!view.unsaved) showStored();
+      renderAll();
+    },function(err){
+      clearTimeout(timer); note.hidden=false;
+      note.textContent=err&&err.code==='revoked'?'El acceso al historial terminó en esta vista.':'No se pudo leer el historial guardado.';
+    });
+  })();
+})();
+</script>

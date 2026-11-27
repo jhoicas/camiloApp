@@ -1,0 +1,1197 @@
+<title>Banco de Proyectos Municipal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* Layout: barra lateral de módulos + área de trabajo; cada módulo es una vista; la ficha de proyecto tiene pestañas */
+:root{
+  --bg:#f1f4f3; --surface:#ffffff; --sunk:#f6f8f7; --ink:#17282a; --muted:#5a6b6d; --line:#d8e0de;
+  --brand:#0f5e63; --brand-2:#137a80; --brand-soft:#e0efef; --side:#0d3f43; --side-ink:#d7ecec; --side-muted:#8fb6b8;
+  --bar:#2f8f95; --bar-soft:#cfe6e6; --acc:#c4851c; --acc-soft:#fbefd8;
+  --ok:#2c7a4b; --ok-soft:#dcf0e3; --bad:#b4372f; --bad-soft:#fbe4e1; --hi:#a8690f; --hi-soft:#fbefd9;
+  --f-display:"Archivo",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1617; --surface:#152123; --sunk:#111b1c; --ink:#e3eeed; --muted:#97abac; --line:#26383a;
+  --brand:#5cc3c8; --brand-2:#7dd3d7; --brand-soft:#173537; --side:#0a1213; --side-ink:#d7ecec; --side-muted:#7f9c9e;
+  --bar:#5cc3c8; --bar-soft:#1f3b3d; --acc:#e8b25c; --acc-soft:#3a2c12;
+  --ok:#73d39a; --ok-soft:#143323; --bad:#ff8c80; --bad-soft:#3a1d1b; --hi:#f1bd63; --hi-soft:#372a12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1617; --surface:#152123; --sunk:#111b1c; --ink:#e3eeed; --muted:#97abac; --line:#26383a;
+  --brand:#5cc3c8; --brand-2:#7dd3d7; --brand-soft:#173537; --side:#0a1213; --side-ink:#d7ecec; --side-muted:#7f9c9e;
+  --bar:#5cc3c8; --bar-soft:#1f3b3d; --acc:#e8b25c; --acc-soft:#3a2c12;
+  --ok:#73d39a; --ok-soft:#143323; --bad:#ff8c80; --bad-soft:#3a1d1b; --hi:#f1bd63; --hi-soft:#372a12; color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55}
+button{font:inherit;cursor:pointer;color:inherit}
+a{color:var(--brand)}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+
+/* Barra lateral */
+.side{background:var(--side);color:var(--side-ink);padding:22px 14px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0;height:100vh;overflow-y:auto;padding-left:max(14px,env(safe-area-inset-left,0px))}
+@media (max-width:900px){.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px))}}
+.brand{display:grid;gap:2px;padding:0 8px}
+.brand b{font-family:var(--f-display);font-size:19px;font-weight:800;letter-spacing:-.01em}
+.brand span{font-size:12.5px;color:var(--side-muted)}
+nav.mods{display:grid;gap:2px}
+@media (max-width:900px){nav.mods{display:flex;flex-wrap:wrap;gap:4px;width:100%}}
+.mod{display:flex;gap:10px;align-items:center;background:none;border:0;border-radius:8px;padding:9px 10px;text-align:left;font-size:14.5px;font-weight:500;color:var(--side-ink)}
+.mod:hover{background:rgba(255,255,255,.07)}
+.mod[aria-current="page"]{background:var(--brand-2);color:#fff}
+.mod .ic{width:18px;text-align:center;font-family:var(--f-mono);font-size:12px;opacity:.85}
+.mod small{margin-left:auto;font-family:var(--f-mono);font-size:11px;opacity:.75}
+@media (max-width:900px){.mod{padding:6px 10px;font-size:13.5px}.mod small{display:none}}
+.munbox{display:grid;gap:6px;padding:0 8px}
+.munbox label{font-size:11.5px;color:var(--side-muted);text-transform:uppercase;letter-spacing:.06em}
+.munbox select{background:rgba(255,255,255,.08);color:var(--side-ink);border:1px solid rgba(255,255,255,.18);width:100%}
+.munbox select option{color:#17282a;background:#fff}
+@media (max-width:900px){.munbox{padding:0;min-width:200px}}
+.side .foot{margin-top:auto;font-size:12px;color:var(--side-muted);padding:0 8px}
+@media (max-width:900px){.side .foot{display:none}}
+.mod:focus-visible,.b:focus-visible,.chip:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.prow:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* Área principal */
+.main{min-width:0;padding-block:26px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:20px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.head h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,3.6vw,36px);line-height:1.1;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.head p{margin:4px 0 0;color:var(--muted);max-width:72ch}
+.kick{font-family:var(--f-mono);font-size:11.5px;color:var(--brand);letter-spacing:.06em;text-transform:uppercase}
+.note{font-size:14px;border-radius:8px;padding:9px 12px;margin:0;background:var(--brand-soft);color:var(--brand)}
+.note.bad{background:var(--bad-soft);color:var(--bad)} .note.ok{background:var(--ok-soft);color:var(--ok)} .note.warn{background:var(--hi-soft);color:var(--hi)}
+
+.b{font-size:14px;font-weight:600;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);white-space:nowrap}
+.b.pri{background:var(--brand);border-color:var(--brand);color:var(--surface)}
+.b.ghost{background:transparent}
+.b.sm{font-size:13px;padding:5px 10px}
+.b.danger{color:var(--bad);border-color:var(--bad)}
+.b:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.spread{justify-content:space-between}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;display:grid;gap:14px;min-width:0}
+@media (max-width:560px){.card{padding:16px}}
+.card h2{font-family:var(--f-display);font-size:19px;font-weight:700;margin:0}
+.lab{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0;font-weight:600}
+.help{margin:0;font-size:14px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:960px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:2px;min-width:0}
+.kpi span{font-size:13px;color:var(--muted)}
+.kpi b{font-family:var(--f-display);font-size:clamp(20px,2.2vw,26px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}
+.kpi small{font-size:12.5px;color:var(--muted)}
+.kpi.warn b{color:var(--hi)} .kpi.ok b{color:var(--ok)}
+
+.bars{display:grid;gap:10px}
+.barrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.6fr) 58px;gap:10px;align-items:center;font-size:13.5px}
+.barrow .nm{min-width:0}
+.barrow .nm b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barrow .nm small{color:var(--muted);font-family:var(--f-mono);font-size:11.5px}
+.track{height:10px;border-radius:99px;background:var(--bar-soft);overflow:hidden}
+.track i{display:block;height:100%;background:var(--bar);border-radius:99px}
+.track.acc i{background:var(--acc)}
+.pct{font-family:var(--f-mono);font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font-size:13.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:99px;padding:5px 12px}
+.chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--surface)}
+input[type=search],input[type=text],input[type=number],input[type=date],select,textarea{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);min-width:0}
+input[type=search]{flex:1;min-width:180px}
+textarea{width:100%;resize:vertical}
+label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+label.f input,label.f select,label.f textarea{color:var(--ink);font-weight:400}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.form .full{grid-column:1/-1}
+
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--sunk);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-family:var(--f-mono);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--sunk)}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.bad{background:var(--bad-soft);color:var(--bad)} .pill.warn{background:var(--hi-soft);color:var(--hi)} .pill.na{background:var(--sunk);color:var(--muted)} .pill.info{background:var(--brand-soft);color:var(--brand)}
+
+.plist{display:grid;gap:8px}
+.prow{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px;text-align:left;width:100%}
+.prow:hover{border-color:var(--brand)}
+@media (max-width:900px){.prow{grid-template-columns:minmax(0,1fr) auto}.prow .hide{display:none}}
+.pn{display:grid;gap:2px;min-width:0}
+.pn b{font-size:14.5px;line-height:1.35}
+.pn span{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.mc{display:grid;gap:3px;text-align:right;min-width:0}
+.mc span{font-size:11.5px;color:var(--muted)}
+.mc b{font-family:var(--f-mono);font-size:13px;font-weight:500}
+.mini{height:6px;border-radius:99px;background:var(--bar-soft);overflow:hidden}
+.mini i{display:block;height:100%;background:var(--bar)}
+
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:9px 12px;font-weight:600;font-size:14px;color:var(--muted);white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--brand)}
+
+/* Árbol de problemas */
+.tree{display:grid;gap:10px}
+.tier{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);gap:10px;overflow-x:auto;padding-bottom:2px}
+.node{border-radius:8px;padding:10px 12px;font-size:13.5px;line-height:1.4;border:1px solid var(--line);background:var(--surface)}
+.node small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:4px}
+.node.ef{background:var(--acc-soft);border-color:transparent} .node.ef small{color:var(--hi)}
+.node.ca{background:var(--brand-soft);border-color:transparent} .node.ca small{color:var(--brand)}
+.node.ind{background:var(--surface)}
+.node.prob{background:var(--brand);color:var(--surface);border:0;font-size:15px;font-weight:600;text-align:center;padding:14px}
+.node.prob small{color:var(--surface);opacity:.8}
+.connector{text-align:center;color:var(--muted);font-family:var(--f-mono);font-size:12px}
+.editor{display:grid;gap:12px}
+.edgroup{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;background:var(--sunk)}
+.edrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.edrow textarea{min-height:38px}
+.subs{display:grid;gap:6px;padding-left:18px;border-left:2px solid var(--line)}
+
+.empty{text-align:center;color:var(--muted);padding:34px 20px;border:1px dashed var(--line);border-radius:12px;display:grid;gap:8px;justify-items:center}
+.empty b{color:var(--ink);font-size:16px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:20px;display:grid;gap:6px;place-items:center;text-align:center;background:var(--sunk)}
+.drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.drop strong{font-family:var(--f-display);font-size:16px}
+.drop input{max-width:100%;font-size:13.5px}
+.modlink{display:grid;gap:10px;align-content:start;border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--surface)}
+.modlink h3{margin:0;font-family:var(--f-display);font-size:17px}
+.modlink p{margin:0;color:var(--muted);font-size:14px}
+dl.kv{margin:0;display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr);gap:6px 14px;font-size:14px}
+dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.money{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.toast{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 14px;border-radius:8px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);z-index:20;max-width:min(420px,90vw)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand"><b>Banco de Proyectos</b><span id="brandSub">Inversión pública municipal</span></div>
+    <div class="munbox" id="munBox"></div>
+    <nav class="mods" id="nav" aria-label="Módulos"></nav>
+    <div class="foot" id="sideFoot">Datos guardados en esta página.</div>
+  </aside>
+  <main class="main"><div class="wrap" id="view"></div></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/*CORE-START*/
+var CORE=(function(){
+  var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  function nk(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function num(v){
+    if(typeof v==='number') return isFinite(v)?v:0;
+    var s=String(v==null?'':v).replace(/[\s$]/g,''); if(!s) return 0;
+    if(s.indexOf(',')>-1) s=s.replace(/\./g,'').replace(',','.');
+    else if(/^-?\d{1,3}(\.\d{3}){2,}$/.test(s)) s=s.replace(/\./g,'');
+    var n=Number(s); return isFinite(n)?n:0;
+  }
+  function str(v){return String(v==null?'':v).replace(/\s+/g,' ').trim()}
+  function idx(head){var ix={};head.forEach(function(h,i){var k=nk(h);if(!(k in ix))ix[k]=i;});return ix}
+  function getter(ix){return function(r,k){var i=ix[k];return i==null?'':r[i]}}
+  function findCol(ix,cands){for(var i=0;i<cands.length;i++){for(var k in ix){if(k.indexOf(cands[i])===0)return k;}}return null}
+
+  // ---- Anexo 1: matriz de seguimiento del PDM ----
+  function parseAnexo(sheets){
+    var names=Object.keys(sheets), pick=function(t){return names.filter(function(n){return nk(n).indexOf(t)>-1})[0]};
+    var sM=pick('matriz'), sF=pick('fuente'), sI=pick('instruc'), sO=pick('resumenporods');
+    var sP=names.filter(function(n){return nk(n)==='proyectos'})[0]||names.filter(function(n){var k=nk(n);return k.indexOf('proyecto')>-1&&k.indexOf('ods')<0})[0];
+    if(!sM) throw new Error('No se encontró la hoja "Matriz indicadores". Sube el Anexo 1 – Matriz de seguimiento del PDM.');
+    var out={metas:[],lineas:{},proyectos:[],fuentes:[],corte:'',titulo:'',odsNombres:{}};
+    if(sI){ (sheets[sI]||[]).slice(0,4).forEach(function(r){var t=str(r&&r[0]); var m=t.match(/corte:?\s*([^.]+)/i); if(m) out.corte=m[1].trim(); if(/PDM|plan de desarrollo/i.test(t)&&!out.titulo) out.titulo=t;}); }
+    var rows=sheets[sM], ix=idx(rows[0]), g=getter(ix);
+    if(!('metadeproducto' in ix)) throw new Error('La hoja de la matriz no tiene la columna "Meta de producto".');
+    var yn=function(v){var s=nk(v);return s==='si'?'si':s==='no'?'no':(s===''?null:'na')};
+    var cY24=findCol(ix,['cumplida2024']), cY25=findCol(ix,['cumplida2025']), cY26=findCol(ix,['cumplida2026']);
+    var cInv26=findCol(ix,['inversionprogramada2026']), cAcum=findCol(ix,['metaacumulada2026']), cComp=findCol(ix,['compromisos2026']), cObl=findCol(ix,['obligaciones2026']), cPag=findCol(ix,['pagos2026']), cPd=findCol(ix,['presupuestodefinitivo2026']), cProy=findCol(ix,['proyectosbppim','proyecto']);
+    rows.slice(1).forEach(function(r,i){
+      var meta=str(g(r,'metadeproducto')), cl=str(g(r,'codlinea'));
+      if(!meta||!/^\d+$/.test(cl)) return;
+      var cp=str(g(r,'codproducto'));
+      var key=('m'+i+'_'+cp).replace(/[^A-Za-z0-9_]/g,'_');
+      out.lineas[cl]=str(g(r,'lineaestrategica'));
+      out.metas.push({k:key,l:cl,s:str(g(r,'sector')),pc:str(g(r,'codprograma')),p:str(g(r,'programa')),c:cp,m:meta,i:str(g(r,'indicador')),r:str(g(r,'responsable')),
+        b:str(cProy?g(r,cProy):'').split(/[^0-9]+/).filter(function(x){return x.length>=8}),
+        lb:num(g(r,'lineabase')),mc:num(g(r,'metacuatrienio')),
+        p24:num(g(r,'prog2024')),i24:num(g(r,'inversion2024')),p25:num(g(r,'prog2025')),i25:num(g(r,'inversion2025')),
+        p26:num(g(r,'prog2026')),i26:num(cInv26?g(r,cInv26):0),a26:num(cAcum?g(r,cAcum):0),
+        c26:num(cComp?g(r,cComp):0),o26:num(cObl?g(r,cObl):0),g26:num(cPag?g(r,cPag):0),p27:num(g(r,'prog2027')),
+        t:str(g(r,'territorio')),obs:str(g(r,'observaciones')),pd26:num(cPd?g(r,cPd):0),
+        ods:('ods' in ix)?str(g(r,'ods')):'',odsm:('metaods' in ix)?str(g(r,'metaods')):'',
+        y24o:cY24?yn(g(r,cY24)):null,y25o:cY25?yn(g(r,cY25)):null,y26o:cY26?yn(g(r,cY26)):null});
+    });
+    if(sP){ var pr=sheets[sP], pix=idx(pr[0]), pg=getter(pix);
+      var cB=findCol(pix,['codbppim','bpin','codigo']), cN=findCol(pix,['proyecto','nombre']);
+      pr.slice(1).forEach(function(r){ var b=str(pg(r,cB)); if(!/^\d{8,}$/.test(b)) return;
+        out.proyectos.push({bpin:b,n:str(pg(r,cN)),est:str(pg(r,findCol(pix,['estado']))),an:str(pg(r,findCol(pix,['ano','anio']))),l:str(pg(r,findCol(pix,['linea']))),
+          sec:str(pg(r,findCol(pix,['sector']))),resp:str(pg(r,findCol(pix,['responsable']))),pd:num(pg(r,findCol(pix,['presupuestodefinitivo','presupuesto']))),
+          comp:num(pg(r,findCol(pix,['compromisos']))),pag:num(pg(r,findCol(pix,['pagos']))),terr:str(pg(r,findCol(pix,['territorio']))),ods:str(pg(r,findCol(pix,['odsalqueaporta'])))}); }); }
+    if(sO){ var orows=sheets[sO]; for(var oi=0;oi<Math.min(orows.length,8);oi++){ var oh=(orows[oi]||[]).map(nk); if(oh[0]==='ods'&&oh.indexOf('objetivo')>-1){ orows.slice(oi+1).forEach(function(r){ var n=str(r[0]); if(/^\d+$/.test(n)) out.odsNombres[n]=str(r[oh.indexOf('objetivo')]); }); break; } } }
+    if(sF){ var fr=sheets[sF], fix=idx(fr[0]), fg=getter(fix);
+      fr.slice(1).forEach(function(r){ var c=str(fg(r,findCol(fix,['codfuente']))); if(!c) return;
+        out.fuentes.push({g:str(fg(r,findCol(fix,['grupo']))),c:c,n:str(fg(r,findCol(fix,['fuentedefinanciacion','fuente']))),pi:num(fg(r,findCol(fix,['presupuestoinicial']))),
+          pd:num(fg(r,findCol(fix,['presupuestodefinitivo']))),comp:num(fg(r,findCol(fix,['compromisos']))),obl:num(fg(r,findCol(fix,['obligaciones']))),pag:num(fg(r,findCol(fix,['pagos']))),obs:str(fg(r,findCol(fix,['observacion'])))}); }); }
+    if(!out.metas.length) throw new Error('La matriz no tiene metas con código de línea.');
+    return out;
+  }
+
+  // Cálculo de una meta con sus ediciones
+  function metaCalc(m,e){
+    e=e||{};
+    var a26=e.a26!=null?num(e.a26):m.a26, c26=e.c26!=null?num(e.c26):m.c26, o26=e.o26!=null?num(e.o26):m.o26, g26=e.g26!=null?num(e.g26):m.g26;
+    var y=function(p,ok){return p>0?(ok?'si':'no'):'na'};
+    var y24=m.y24o||y(m.p24,m.i24>0), y25=m.y25o||y(m.p25,m.i25>0), y26=(e.a26==null&&m.y26o)?m.y26o:y(m.p26,a26>0);
+    var progT=m.p24+m.p25+m.p26+m.p27, prog3=m.p24+m.p25+m.p26;
+    var cum=(y24==='si'?m.p24:0)+(y25==='si'?m.p25:0)+(y26==='si'?m.p26:0);
+    return {a26:a26,c26:c26,o26:o26,g26:g26,t:e.t!=null?e.t:m.t,obs:e.obs!=null?e.obs:m.obs,y24:y24,y25:y25,y26:y26,
+      av3:prog3>0?cum/prog3:null,avC:progT>0?cum/progT:null,fis26:m.p26>0?a26/m.p26:null,fin26:m.i26>0?c26/m.i26:null,
+      rez:(y24==='no'||y25==='no'||y26==='no')};
+  }
+  function resumenLineas(metas,edits,lineas){
+    var L={};
+    metas.forEach(function(m){
+      var c=metaCalc(m,edits[m.k]), o=L[m.l]||(L[m.l]={l:m.l,n:lineas[m.l]||('Línea '+m.l),metas:0,c24:0,p24:0,c25:0,p25:0,c26:0,p26:0,rez:0,i24:0,i25:0,i26:0,comp:0,av3s:0,av3n:0,avCs:0,avCn:0});
+      o.metas++; if(c.y24!=='na'){o.p24++; if(c.y24==='si')o.c24++;} if(c.y25!=='na'){o.p25++; if(c.y25==='si')o.c25++;} if(c.y26!=='na'){o.p26++; if(c.y26==='si')o.c26++;}
+      if(c.rez)o.rez++; o.i24+=m.i24; o.i25+=m.i25; o.i26+=m.i26; o.comp+=c.c26;
+      if(c.av3!=null){o.av3s+=c.av3;o.av3n++;} if(c.avC!=null){o.avCs+=c.avC;o.avCn++;}
+    });
+    return Object.keys(L).sort(function(a,b){return +a-+b}).map(function(k){var o=L[k];o.av3=o.av3n?o.av3s/o.av3n:null;o.avC=o.avCn?o.avCs/o.avCn:null;o.fin=o.i26>0?o.comp/o.i26:null;return o});
+  }
+
+  // ---- PIIP: Proyecto seguimiento actividades acumulado ----
+  var PREQ=['proyectoid','productoid','actividadid','bpin','nombreproyecto','vigencia','periodo','costovigente','obligadovigente'];
+  function pid2(y,m){m=+m;return y+'-'+(m<10?'0':'')+m}
+  function pName(id){var p=String(id).split('-');return MESES[+p[1]-1]+' '+p[0]}
+  function prevId(id){var p=id.split('-'),m=+p[1]-1;return m<1?null:pid2(p[0],m)}
+  function readPiip(rows){
+    if(!rows||rows.length<2) throw new Error('El archivo no tiene filas de datos.');
+    var ix=idx(rows[0]), g=getter(ix), miss=PREQ.filter(function(k){return !(k in ix)});
+    if(miss.length) throw new Error('No parece el reporte "Proyecto seguimiento actividades acumulado" de PIIP. Faltan columnas: '+miss.join(', ')+'.');
+    var data=rows.slice(1).filter(function(r){return r&&r.some(function(x){return str(x)!==''})}), counts={};
+    data.forEach(function(r){var k=pid2(str(g(r,'vigencia')),str(g(r,'periodo')));counts[k]=(counts[k]||0)+1});
+    var ks=Object.keys(counts).filter(function(k){return /^\d{4}-(0[1-9]|1[0-2])$/.test(k)}).sort(function(a,b){return counts[b]-counts[a]});
+    if(!ks.length) throw new Error('No se encontró vigencia y periodo válidos.');
+    var period=ks[0], cat={proyectos:{},productos:{},actividades:{}}, act={}, ind={}, corte='', n=0, ent={};
+    data.forEach(function(r){var e=str(g(r,'codigoentidad'));if(e)ent[e]=(ent[e]||0)+1});
+    var entidad=Object.keys(ent).sort(function(a,b){return ent[b]-ent[a]})[0]||'';
+    data.forEach(function(r){
+      if(pid2(str(g(r,'vigencia')),str(g(r,'periodo')))!==period) return;
+      var p=str(g(r,'proyectoid')), a=str(g(r,'actividadid')); if(!p||!a) return;
+      var ik=str(g(r,'productoid'))+'|'+str(g(r,'codigoindicador'));
+      cat.proyectos[p]={b:str(g(r,'bpin')),n:str(g(r,'nombreproyecto')),s:str(g(r,'sector'))};
+      if(!cat.productos[ik]) cat.productos[ik]={p:p,n:str(g(r,'producto'))||str(g(r,'indicador'))||('Producto '+str(g(r,'codigoproducto'))),i:str(g(r,'indicador'))||str(g(r,'umi'))||'Indicador principal',a:/^s/i.test(str(g(r,'acumula')))?1:0};
+      cat.actividades[a]={k:ik,n:str(g(r,'nombreentregableactividad'))||('Actividad '+a)};
+      act[a]=[num(g(r,'costovigente')),num(g(r,'obligadovigente')),num(g(r,'obligadoreserva'))];
+      ind[ik]=[num(g(r,'metavigencia')),num(g(r,'avanceejecutado'))];
+      if(!corte) corte=str(g(r,'fechacorte')); n++;
+    });
+    return {period:period,corte:corte,rows:n,cat:cat,act:act,ind:ind,extra:ks.length-1,entidad:entidad};
+  }
+  // ejecución PIIP por BPIN
+  function piipByBpin(cat,per,prev){
+    var out={};
+    Object.keys(per.act||{}).forEach(function(aid){
+      var ca=cat.actividades[aid], cp=ca&&cat.productos[ca.k], pr=cp&&cat.proyectos[cp.p]; if(!pr) return;
+      var o=out[pr.b]||(out[pr.b]={b:pr.b,n:pr.n,s:pr.s,vig:0,obl:0,res:0,mes:prev?0:null,acts:[],inds:{}});
+      var v=per.act[aid], pv=prev?(prev.act&&prev.act[aid]?prev.act[aid][1]:0):null;
+      o.vig+=v[0]; o.obl+=v[1]; o.res+=v[2]; if(pv!=null) o.mes+=v[1]-pv;
+      o.acts.push({n:ca.n,vig:v[0],obl:v[1],mes:pv==null?null:v[1]-pv});
+      if(per.ind&&per.ind[ca.k]&&!o.inds[ca.k]) o.inds[ca.k]={n:cp.n,i:cp.i,meta:per.ind[ca.k][0],av:per.ind[ca.k][1]};
+    });
+    Object.keys(out).forEach(function(b){var o=out[b];o.pct=o.vig>0?o.obl/o.vig:null;var L=Object.keys(o.inds).map(function(k){return o.inds[k]}).filter(function(x){return x.meta>0});o.fis=L.length?L.reduce(function(s,x){return s+Math.min(x.av/x.meta,1)},0)/L.length:null;});
+    return out;
+  }
+  function resumenODS(metas,edits,nombres){
+    var O={};
+    metas.forEach(function(m){ if(!m.ods) return; var c=metaCalc(m,edits[m.k]), o=O[m.ods]||(O[m.ods]={ods:m.ods,n:nombres[m.ods]||('ODS '+m.ods),metas:0,aldia:0,rez:0,av3s:0,av3n:0,inv:0,comp:0,bpins:{}});
+      o.metas++; if(c.rez)o.rez++; else o.aldia++; if(c.av3!=null){o.av3s+=c.av3;o.av3n++;} o.inv+=m.i24+m.i25+m.i26; o.comp+=c.c26; m.b.forEach(function(b){o.bpins[b]=1}); });
+    return Object.keys(O).sort(function(a,b){return +a-+b}).map(function(k){var o=O[k];o.av3=o.av3n?o.av3s/o.av3n:null;o.pctAlDia=o.metas?o.aldia/o.metas:null;o.nProy=Object.keys(o.bpins).length;o.estado=o.rez===0?'Cumple':(o.pctAlDia>=0.7?'Cumpliendo con rezagos':'En riesgo');return o});
+  }
+
+  // ---- Ejecución presupuestal exportada de SAP u otro sistema financiero ----
+  var SYN={bpin:['bpin','codigobpin','codbppim','codigobppim','codigoproyecto','codproyecto','proyectobpin'],
+    pep:['elementopep','pep','denominacionpep','descripcionpep','nombreproyecto','descripcionproyecto','denominacionproyecto','proyecto','descripcion','denominacion','nombre'],
+    fuente:['denominacionfondo','nombrefondo','fuentedefinanciacion','fuentefinanciacion','nombrefuente','fuente','fondo','recurso'],
+    rubro:['posicionpresupuestaria','pospresupuestaria','pospre','rubro','codigorubro','posicion'],
+    pd:['presupuestodefinitivo','apropiaciondefinitiva','presupuestoactual','presupuestovigente','apropiacionvigente','presupuestoactualizado','definitivo','apropiacion','presupuesto'],
+    comp:['compromisos','compromiso','registrospresupuestales','registropresupuestal','comprometido','registros','rp'],
+    obl:['obligaciones','obligacion','obligado','causado','causaciones'],
+    pag:['pagos','pago','pagado','giros','girado']};
+  function mapCols(head){
+    var used={}, map={};
+    ['bpin','comp','obl','pag','pd','fuente','rubro','pep'].forEach(function(f){
+      var best=-1,score=0;
+      head.forEach(function(h,i){ if(used[i]||!h) return; SYN[f].forEach(function(s,si){ var sc=h===s?100-si:(h.indexOf(s)===0?60-si:(h.indexOf(s)>-1?30-si:0)); if(/saldo|disponible|porcentaje|^pct|^por/.test(h)&&f!=='pep') sc-=50; if(sc>score){score=sc;best=i;} }); });
+      if(best>-1&&score>0){map[f]=best;used[best]=1;}
+    });
+    return map;
+  }
+  function parseEjecucion(rows){
+    if(!rows||!rows.length) throw new Error('El archivo está vacío.');
+    var hr=-1,map=null;
+    for(var i=0;i<Math.min(rows.length,25);i++){ var h=(rows[i]||[]).map(nk), m=mapCols(h), money=['pd','comp','obl','pag'].filter(function(k){return k in m}).length; if(money>=2){hr=i;map=m;break;} }
+    if(hr<0) throw new Error('No se encontraron columnas de presupuesto (definitivo, compromisos, obligaciones o pagos). Revisa que el reporte tenga una fila de encabezados.');
+    var head=rows[hr], porP={}, porF={}, n=0, sinB=0, T={pd:0,comp:0,obl:0,pag:0};
+    var hk=head.map(nk), nameCol=-1; hk.forEach(function(h,i){ if(nameCol<0&&i!==map.pep&&i!==map.fuente&&/denominacion|descripcion|nombre/.test(h)&&!/fondo|fuente/.test(h)) nameCol=i; });
+    if(nameCol<0) nameCol=map.pep!=null?map.pep:-1;
+    rows.slice(hr+1).forEach(function(r){
+      if(!r||!r.some(function(x){return str(x)!==''})) return;
+      var txt=r.map(str).join(' ');
+      if(/^total|^subtotal/i.test(str(r[0]))||/\btotal general\b/i.test(txt)) return;
+      var v={pd:num(r[map.pd]),comp:num(r[map.comp]),obl:num(r[map.obl]),pag:num(r[map.pag])};
+      if(!v.pd&&!v.comp&&!v.obl&&!v.pag) return;
+      n++; ['pd','comp','obl','pag'].forEach(function(k){T[k]+=v[k]});
+      var b=map.bpin!=null?str(r[map.bpin]).replace(/\D/g,''):'';
+      if(!/^\d{11,15}$/.test(b)){ var mm=(map.pep!=null?str(r[map.pep]):txt).match(/\b(20\d{9,13})\b/); b=mm?mm[1]:''; }
+      if(b){ var o=porP[b]||(porP[b]={n:nameCol>-1?str(r[nameCol]):'',pd:0,comp:0,obl:0,pag:0,filas:0}); ['pd','comp','obl','pag'].forEach(function(k){o[k]+=v[k]}); o.filas++; } else sinB++;
+      var f=map.fuente!=null?str(r[map.fuente]):''; if(f){ var of=porF[f]||(porF[f]={pd:0,comp:0,obl:0,pag:0}); ['pd','comp','obl','pag'].forEach(function(k){of[k]+=v[k]}); }
+    });
+    var cols={}; Object.keys(map).forEach(function(k){cols[k]=str(head[map[k]])});
+    return {cols:cols,porProyecto:porP,porFuente:porF,filas:n,sinBpin:sinB,totales:T};
+  }
+
+  // ---- Proyectos desde XML: tree = {tag, attrs:{}, text, children:[]} ----
+  var XSYN={bpin:['bpin','codigobpin','codbpin','codigobppim','codbppim','numerobpin'],id:['identificador','idproyecto','idmga','codigoproyecto','codigo','id'],
+    nombre:['nombreproyecto','nombre','proyecto','titulo','descripcionproyecto'],sector:['sector','nombresector'],estado:['estadoproyecto','estado'],
+    costo:['costototal','valortotal','valorproyecto','costo','valor','presupuesto'],entidad:['entidad','nombreentidad','entidadresponsable','municipio'],
+    objetivo:['objetivogeneral','objetivo','proposito'],problema:['problemacentral','problema'],programa:['programa','nombreprograma'],
+    anio:['anioregistro','ano','anio','vigencia'],responsable:['responsable','dependencia','secretaria']};
+  function flatFields(el){
+    var f={}; Object.keys(el.attrs||{}).forEach(function(a){f[nk(a)]=str(el.attrs[a])});
+    (el.children||[]).forEach(function(c){ if(!(c.children||[]).length){ var k=nk(c.tag); if(k&&!(k in f)) f[k]=str(c.text); } });
+    return f;
+  }
+  function pickField(f,cands){ for(var i=0;i<cands.length;i++){ if(f[cands[i]]!=null&&f[cands[i]]!=='') return f[cands[i]]; } var ks=Object.keys(f); for(var j=0;j<cands.length;j++){ for(var k=0;k<ks.length;k++){ if(ks[k].indexOf(cands[j])>-1&&f[ks[k]]!=='') return f[ks[k]]; } } return ''; }
+  function parseProyectosXml(tree){
+    var groups={};
+    (function walk(el,path){ var kids=el.children||[], byTag={};
+      kids.forEach(function(c){(byTag[c.tag]=byTag[c.tag]||[]).push(c)});
+      Object.keys(byTag).forEach(function(t){ var key=path+'/'+t; (groups[key]=groups[key]||{tag:t,els:[]}).els=groups[key].els.concat(byTag[t]); });
+      kids.forEach(function(c){walk(c,path+'/'+c.tag)}); })(tree,'');
+    var best=null,bestScore=0;
+    Object.keys(groups).forEach(function(k){ var g=groups[k], sample=g.els.slice(0,20).map(flatFields), nf=sample.reduce(function(s,f){return s+Object.keys(f).length},0)/Math.max(1,sample.length);
+      if(nf<2) return; var hit=0; sample.forEach(function(f){ if(pickField(f,XSYN.bpin)||pickField(f,XSYN.id)) hit+=2; if(pickField(f,XSYN.nombre)) hit+=2; if(pickField(f,XSYN.costo)) hit+=1; });
+      var tagBonus=/proyect/i.test(g.tag)?3:0, sc=(hit/sample.length+tagBonus)*Math.log(2+g.els.length);
+      if(sc>bestScore){bestScore=sc;best=g;} });
+    if(!best) return {tag:'',registros:[],campos:[]};
+    var campos={};
+    var regs=best.els.map(function(el){ var f=flatFields(el); Object.keys(f).forEach(function(k){campos[k]=1});
+      var b=String(pickField(f,XSYN.bpin)).replace(/\D/g,''); if(!/^\d{8,15}$/.test(b)){ var any=Object.keys(f).map(function(k){return f[k]}).join(' ').match(/\b(20\d{9,13})\b/); b=any?any[1]:''; }
+      return {bpin:b,id:pickField(f,XSYN.id),nombre:pickField(f,XSYN.nombre),sector:pickField(f,XSYN.sector),estado:pickField(f,XSYN.estado),costo:num(pickField(f,XSYN.costo)),entidad:pickField(f,XSYN.entidad),
+        objetivo:pickField(f,XSYN.objetivo),problema:pickField(f,XSYN.problema),programa:pickField(f,XSYN.programa),anio:pickField(f,XSYN.anio),responsable:pickField(f,XSYN.responsable)}; }).filter(function(r){return r.nombre||r.bpin});
+    return {tag:best.tag,registros:regs,campos:Object.keys(campos)};
+  }
+  function treeToText(tree,limit){
+    var out=[]; (function w(el,d){ var t=str(el.text); var at=Object.keys(el.attrs||{}).map(function(a){return a+'='+el.attrs[a]}).join(' ');
+      if(t||at) out.push(new Array(d+1).join('  ')+el.tag+(at?' ['+at+']':'')+(t?': '+t:'')); (el.children||[]).forEach(function(c){w(c,d+1)}); })(tree,0);
+    return out.join('\n').slice(0,limit||200000);
+  }
+
+  // ---- Texto de un Excel para que la IA lo lea (MGA exportada a Excel) ----
+  function sheetsToText(sheets,limit){
+    var out=''; Object.keys(sheets).forEach(function(n){ out+='\n=== Hoja: '+n+' ===\n'; (sheets[n]||[]).forEach(function(r){ var line=(r||[]).map(str).filter(Boolean).join(' | '); if(line) out+=line+'\n'; }); });
+    return out.slice(0,limit||200000);
+  }
+  return {parseAnexo:parseAnexo,metaCalc:metaCalc,resumenLineas:resumenLineas,resumenODS:resumenODS,readPiip:readPiip,piipByBpin:piipByBpin,parseEjecucion:parseEjecucion,sheetsToText:sheetsToText,parseProyectosXml:parseProyectosXml,treeToText:treeToText,pName:pName,prevId:prevId,num:num,MESES:MESES};
+})();
+/*CORE-END*/
+
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var view=$('view');
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  var fmt=function(n){return (isFinite(n)?n:0).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})};
+  var fnum=function(n){return (isFinite(n)?n:0).toLocaleString('es-CO',{maximumFractionDigits:2})};
+  var money=function(n){return '$'+(isFinite(n)?n:0).toLocaleString('es-CO',{maximumFractionDigits:0})};
+  var short=function(n){n=n||0;var a=Math.abs(n);if(a>=1e9)return '$'+(n/1e9).toLocaleString('es-CO',{maximumFractionDigits:2})+' mil M';if(a>=1e6)return '$'+(n/1e6).toLocaleString('es-CO',{maximumFractionDigits:1})+' M';return money(n)};
+  var pct=function(x){return x==null||!isFinite(x)?'—':(x*100).toLocaleString('es-CO',{maximumFractionDigits:1})+'%'};
+  var bar=function(x,cls){var w=x==null?0:Math.max(0,Math.min(100,x*100));return '<div class="track '+(cls||'')+'"><i style="width:'+w.toFixed(1)+'%"></i></div>'};
+  var pName=CORE.pName;
+  var AURORA='https://proyectoaurora.co/tenant/projects';
+  var ESTADOS=['En formulación','Registrado','Viabilizado','Aprobado','En ejecución','Terminado'];
+  function curMun(){return S.mun&&S.muns[S.mun]?S.muns[S.mun]:null}
+  function munName(){var m=curMun();return m?m.nombre:'el municipio'}
+  function terrs(){var m=curMun();return m&&m.territorios&&m.territorios.length?m.territorios:['Cabecera municipal','Zona rural','Varios corregimientos','Cobertura municipal']}
+  function P(path){return 'm/'+S.mun+'/'+path}
+  var MODALIDADES=['Licitación pública','Selección abreviada','Concurso de méritos','Mínima cuantía','Contratación directa','Convenio interadministrativo','Régimen especial'];
+  var EST_CONT=['En preparación','En proceso','Suscrito','En ejecución','Suspendido','Terminado','Liquidado'];
+
+  // ---------- estado ----------
+  var S={pdm:null,edits:{},fuentes:null,proyectos:{},contratos:{},cat:{proyectos:{},productos:{},actividades:{}},periods:{},
+    route:'inicio',projId:null,projTab:'resumen',f:{q:'',linea:'',ods:'',est:'',chip:'all',pq:'',pl:'',pchip:'all',cq:'',cest:''},
+    pendingAnexo:null,pendingPiip:null,pendingEjec:null,draftTree:null,mun:null,muns:{},munsLoaded:false,ejec:null,busy:''};
+  var db=null, sample=null, downloads=null, canWrite=true;
+
+  function toast(t){var el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(function(){el.hidden=true},3200)}
+  function cleanId(s){return String(s).replace(/[^A-Za-z0-9_\-]/g,'_').slice(0,120)}
+
+  // ---------- datos derivados ----------
+  function metas(){return S.pdm?S.pdm.metas:[]}
+  function lineas(){return S.pdm?S.pdm.lineas:{}}
+  function latestPeriod(){var ks=Object.keys(S.periods).sort();return ks.length?ks[ks.length-1]:null}
+  var _piipCache={key:null,val:{}};
+  function piip(){
+    var p=latestPeriod(); if(!p) return {};
+    var key=p+'|'+(S.periods[p].cargadoEn||'')+'|'+Object.keys(S.cat.actividades||{}).length;
+    if(_piipCache.key!==key){_piipCache={key:key,val:CORE.piipByBpin(S.cat,S.periods[p],S.periods[CORE.prevId(p)]||null)};}
+    return _piipCache.val;
+  }
+  function projList(){
+    return Object.keys(S.proyectos).map(function(id){return S.proyectos[id]}).sort(function(a,b){return ((b.banco&&b.banco.pd)||0)-((a.banco&&a.banco.pd)||0)});
+  }
+  function contratosDe(id){return Object.keys(S.contratos).map(function(k){var c=S.contratos[k];c._id=k;return c}).filter(function(c){return c.proy===id})}
+  function metasDe(bpin){return metas().filter(function(m){return m.b.indexOf(bpin)>-1})}
+  function projName(id){var p=S.proyectos[id];return p?(p.nombre||id):id}
+
+  // ---------- navegación ----------
+  var MODS=[
+    ['inicio','Inicio','◆'],['formulacion','Formulación IA','✦'],['proyectos','Proyectos','▤'],['plan','Plan de desarrollo','◎'],
+    ['fuentes','Fuentes','$'],['seguimiento','Seguimiento','↗'],['contratacion','Contratación','§'],['informes','Informes','≡'],['cargar','Cargar datos','⇪'],['municipios','Municipios','⌂']
+  ];
+  function renderNav(){
+    var counts={proyectos:Object.keys(S.proyectos).length,plan:metas().length,contratacion:Object.keys(S.contratos).length};
+    $('nav').innerHTML=MODS.map(function(m){return '<button type="button" class="mod" data-route="'+m[0]+'"'+(S.route===m[0]?' aria-current="page"':'')+'><span class="ic" aria-hidden="true">'+m[2]+'</span>'+m[1]+(counts[m[0]]?'<small>'+counts[m[0]]+'</small>':'')+'</button>'}).join('');
+  }
+  $('nav').addEventListener('click',function(e){var b=e.target.closest('[data-route]');if(!b)return;go(b.getAttribute('data-route'))});
+  function go(r,keepProj){ if(!keepProj) S.projId=null; S.route=r; try{if(location.hash!=='#'+r) history.replaceState(null,'','#'+r)}catch(e){} render(); window.scrollTo(0,0); }
+  window.addEventListener('hashchange',function(){var r=location.hash.slice(1);if(MODS.some(function(m){return m[0]===r})&&r!==S.route){S.route=r;S.projId=null;render();}});
+
+  function head(kick,title,sub,actions){return '<div class="head"><div><div class="kick">'+esc(kick)+'</div><h1>'+esc(title)+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+(actions?'<div class="row">'+actions+'</div>':'')+'</div>'}
+  function emptyLoad(what){return '<div class="empty"><b>Aún no hay '+esc(what)+'</b><span>Carga el Anexo 1 – Matriz de seguimiento del PDM en el módulo Cargar datos.</span><button type="button" class="b pri" data-go="cargar">Ir a Cargar datos</button></div>'}
+
+  // ---------- INICIO ----------
+  function vInicio(){
+    var M=metas(), E=S.edits, P=projList(), C=Object.keys(S.contratos).map(function(k){return S.contratos[k]});
+    var res=S.pdm?CORE.resumenLineas(M,E,lineas()):[];
+    var cum26=0,prog26=0,rez=0; M.forEach(function(m){var c=CORE.metaCalc(m,E[m.k]);if(c.y26!=='na'){prog26++;if(c.y26==='si')cum26++;}if(c.rez)rez++;});
+    var pd=0,comp=0,pag=0; P.forEach(function(p){var b=p.banco||{};pd+=b.pd||0;comp+=b.comp||0;pag+=b.pag||0});
+    var vc=C.reduce(function(s,c){return s+(+c.valor||0)},0);
+    var F=S.fuentes?S.fuentes.filas:[]; var G={}; F.forEach(function(f){var g=G[f.g]||(G[f.g]={g:f.g,pd:0,comp:0});g.pd+=f.pd;g.comp+=f.comp});
+    var html=head('Tablero general',S.pdm&&S.pdm.titulo?'Plan de desarrollo y banco de proyectos':'Banco de proyectos',
+      S.pdm?esc(S.pdm.titulo||'')+(S.pdm.corte?' · Corte: '+esc(S.pdm.corte):''):'Formula, registra, sigue y contrata los proyectos del municipio en un solo lugar.',
+      '<button type="button" class="b" data-go="informes">Ver informes</button><a class="b pri" href="'+AURORA+'" target="_blank" rel="noopener">Formular con IA ↗</a>');
+    if(!S.pdm&&!P.length) return html+emptyLoad('datos del plan de desarrollo');
+    html+='<section class="kpis">'+
+      '<div class="kpi"><span>Proyectos en el banco</span><b>'+P.length+'</b><small>'+P.filter(function(p){return p.estado==='En formulación'}).length+' en formulación</small></div>'+
+      '<div class="kpi"><span>Presupuesto definitivo 2026</span><b>'+short(pd)+'</b><small>compromisos '+pct(pd?comp/pd:null)+' · pagos '+pct(pd?pag/pd:null)+'</small></div>'+
+      '<div class="kpi ok"><span>Metas con ejecución 2026</span><b>'+cum26+' / '+prog26+'</b><small>'+pct(prog26?cum26/prog26:null)+' de las programadas</small></div>'+
+      '<div class="kpi warn"><span>Metas rezagadas</span><b>'+rez+'</b><small>de '+M.length+' metas del PDM</small></div></section>';
+    html+='<div class="grid2"><section class="card"><div class="row spread"><h2>Cumplimiento 2026 por línea</h2><span class="help">metas con ejecución / programadas</span></div><div class="bars">'+
+      (res.length?res.map(function(o){return '<div class="barrow"><div class="nm"><b title="'+esc(o.n)+'">'+esc(o.l+'. '+o.n)+'</b><small>'+o.c26+' de '+o.p26+' metas · '+o.rez+' rezagadas</small></div>'+bar(o.p26?o.c26/o.p26:null)+'<div class="pct">'+pct(o.p26?o.c26/o.p26:null)+'</div></div>'}).join(''):'<p class="help">Sin datos del PDM.</p>')+
+      '</div></section><section class="card"><div class="row spread"><h2>Avance financiero 2026 por línea</h2><span class="help">compromisos / inversión programada</span></div><div class="bars">'+
+      (res.length?res.map(function(o){return '<div class="barrow"><div class="nm"><b title="'+esc(o.n)+'">'+esc(o.l+'. '+o.n)+'</b><small>'+short(o.comp)+' de '+short(o.i26)+'</small></div>'+bar(o.fin,'acc')+'<div class="pct">'+pct(o.fin)+'</div></div>'}).join(''):'<p class="help">Sin datos del PDM.</p>')+
+      '</div></section></div>';
+    html+='<div class="grid2"><section class="card"><div class="row spread"><h2>Fuentes de financiación</h2><button type="button" class="b sm" data-go="fuentes">Ver fuentes</button></div><div class="bars">'+
+      (Object.keys(G).length?Object.keys(G).map(function(k){var g=G[k];return '<div class="barrow"><div class="nm"><b title="'+esc(g.g)+'">'+esc(g.g)+'</b><small>'+short(g.comp)+' de '+short(g.pd)+'</small></div>'+bar(g.pd?g.comp/g.pd:null)+'<div class="pct">'+pct(g.pd?g.comp/g.pd:null)+'</div></div>'}).join(''):'<p class="help">Sin fuentes cargadas.</p>')+
+      '</div></section><section class="card"><div class="row spread"><h2>Contratación</h2><button type="button" class="b sm" data-go="contratacion">Ver contratos</button></div>'+
+      '<dl class="kv"><dt>Contratos registrados</dt><dd>'+C.length+'</dd><dt>Valor contratado</dt><dd class="money">'+money(vc)+'</dd><dt>En ejecución</dt><dd>'+C.filter(function(c){return c.estado==='En ejecución'}).length+'</dd><dt>Seguimiento PIIP</dt><dd>'+(latestPeriod()?'Último mes cargado: '+esc(pName(latestPeriod())):'Sin reportes cargados')+'</dd></dl></section></div>';
+    return html;
+  }
+
+  // ---------- FORMULACIÓN ----------
+  function vFormulacion(){
+    var enF=projList().filter(function(p){return p.estado==='En formulación'});
+    return head('Módulo 1','Formulación con inteligencia artificial','La formulación MGA se hace en AuroraApp. Cuando el proyecto tenga su documento MGA, súbelo aquí para crear su ficha en el banco con el árbol de problemas, objetivos y cadena de valor.')+
+      '<div class="grid3">'+
+      '<div class="modlink"><span class="kick">Paso 1</span><h3>Formular en AuroraApp</h3><p>Usa el formulador con IA para construir el proyecto con cumplimiento normativo MGA.</p><a class="b pri" href="'+AURORA+'" target="_blank" rel="noopener">Abrir AuroraApp ↗</a></div>'+
+      '<div class="modlink"><span class="kick">Paso 2</span><h3>Traer la MGA al banco</h3><p>Sube el PDF de la MGA. La IA lee el problema, las causas, los efectos, los objetivos y los productos.</p>'+
+        '<label class="drop" id="mgaDrop"><strong>Subir la MGA en PDF, Excel o XML</strong><span class="help">Ej.: "MGA 102891.pdf" o la MGA exportada a Excel o XML</span><input type="file" id="mgaFile" accept=".pdf,.xlsx,.xls,.csv,.xml"></label></div>'+
+      '<div class="modlink"><span class="kick">O empieza en blanco</span><h3>Crear proyecto manualmente</h3><p>Registra la idea y construye el árbol de problemas aquí, con ayuda de la IA.</p><button type="button" class="b" data-act="newProj">Nuevo proyecto</button></div>'+
+      '</div><p class="note" id="mgaMsg" hidden></p>'+
+      '<section class="card"><h2>Proyectos en formulación</h2>'+(enF.length?'<div class="plist">'+enF.map(projRow).join('')+'</div>':'<p class="help">No hay proyectos en formulación. Los que crees aquí o importes desde la MGA aparecerán en esta lista.</p>')+'</section>';
+  }
+
+  // ---------- PROYECTOS ----------
+  function projRow(p){
+    var b=p.banco||{}, x=piip()[p.bpin], pc=b.pd?b.comp/b.pd:null;
+    return '<button type="button" class="prow" data-proj="'+esc(p._id)+'"><div class="pn"><b>'+esc(p.nombre||'(sin nombre)')+'</b><span>'+(p.bpin?'BPIN '+esc(p.bpin)+' · ':'')+esc(b.sec||p.sector||'')+' · '+esc(p.estado||'')+'</span></div>'+
+      '<div class="mc hide"><span>Presupuesto 2026</span><b>'+(b.pd?short(b.pd):'—')+'</b></div>'+
+      '<div class="mc hide"><span>Compromisos</span><b>'+pct(pc)+'</b><div class="mini"><i style="width:'+(pc==null?0:Math.min(100,pc*100)).toFixed(1)+'%"></i></div></div>'+
+      '<div class="mc hide"><span>Obligado PIIP</span><b>'+(x?pct(x.pct):'—')+'</b></div>'+
+      '<div class="mc"><span>Árbol</span><b>'+(p.arbol&&p.arbol.problema?'<span class="pill ok">Listo</span>':'<span class="pill na">Pendiente</span>')+'</b></div></button>';
+  }
+  function vProyectos(){
+    if(S.projId&&S.proyectos[S.projId]) return vFicha(S.proyectos[S.projId]);
+    var P=projList(), f=S.f, q=f.pq.toLowerCase();
+    var L=P.filter(function(p){
+      if(f.pl&&String((p.banco&&p.banco.l)||p.linea||'')!==f.pl) return false;
+      if(f.pchip==='form'&&p.estado!=='En formulación') return false;
+      if(f.pchip==='notree'&&p.arbol&&p.arbol.problema) return false;
+      if(f.pchip==='low'){var b=p.banco||{};if(!(b.pd>0&&b.comp/b.pd<0.5))return false;}
+      return !q||String(p.nombre||'').toLowerCase().indexOf(q)>-1||String(p.bpin||'').indexOf(q)>-1;
+    });
+    var ls=lineas();
+    return head('Módulo 2','Proyectos','Cada proyecto tiene su ficha con datos básicos, árbol de problemas (problema, causas y efectos), metas del plan que atiende, seguimiento y contratos.','<button type="button" class="b pri" data-act="newProj">Nuevo proyecto</button>')+
+      (P.length?'<div class="filters">'+
+        ['all:Todos','form:En formulación','notree:Sin árbol de problemas','low:Compromisos < 50%'].map(function(c){var k=c.split(':');return '<button type="button" class="chip" data-pchip="'+k[0]+'" aria-pressed="'+(f.pchip===k[0])+'">'+k[1]+'</button>'}).join('')+
+        '<select id="fPl" aria-label="Línea estratégica"><option value="">Todas las líneas</option>'+Object.keys(ls).map(function(k){return '<option value="'+esc(k)+'"'+(f.pl===k?' selected':'')+'>'+esc(k+'. '+ls[k])+'</option>'}).join('')+'</select>'+
+        '<input type="search" id="fPq" placeholder="Buscar por nombre o BPIN" value="'+esc(f.pq)+'" aria-label="Buscar proyecto"></div>'+
+        '<p class="help">'+L.length+' de '+P.length+' proyectos</p><div class="plist">'+L.map(projRow).join('')+'</div>'
+      :emptyLoad('proyectos en el banco'));
+  }
+
+  function vFicha(p){
+    var b=p.banco||{}, t=S.projTab, x=piip()[p.bpin], C=contratosDe(p._id), MS=p.bpin?metasDe(p.bpin):[];
+    var tabs=[['resumen','Resumen'],['problema','Problema, causas y efectos'],['metas','Metas del plan ('+MS.length+')'],['seguimiento','Seguimiento'],['contratacion','Contratación ('+C.length+')']];
+    var html='<div class="row"><button type="button" class="b ghost sm" data-act="back">← Volver a proyectos</button></div>'+
+      head(p.bpin?'BPIN '+p.bpin:'Proyecto sin BPIN',p.nombre||'(sin nombre)',esc((b.sec||p.sector||'')+(b.resp?' · '+b.resp:'')),
+        '<select id="pEstado" aria-label="Estado del proyecto">'+ESTADOS.map(function(e){return '<option'+(p.estado===e?' selected':'')+'>'+e+'</option>'}).join('')+'</select>');
+    html+='<div class="tabs" role="tablist">'+tabs.map(function(x){return '<button type="button" class="tab" role="tab" data-ptab="'+x[0]+'" aria-selected="'+(t===x[0])+'">'+esc(x[1])+'</button>'}).join('')+'</div>';
+    if(t==='resumen'){
+      var vc=C.reduce(function(s,c){return s+(+c.valor||0)},0);
+      html+='<section class="kpis"><div class="kpi"><span>Presupuesto definitivo 2026</span><b>'+(b.pd?short(b.pd):'—')+'</b><small>Fuente: matriz PDM</small></div>'+
+        '<div class="kpi"><span>Compromisos 2026</span><b>'+(b.comp!=null?short(b.comp):'—')+'</b><small>'+pct(b.pd?b.comp/b.pd:null)+' · pagos '+(b.pag!=null?short(b.pag):'—')+'</small></div>'+
+        '<div class="kpi"><span>Obligado según PIIP</span><b>'+(x?short(x.obl):'—')+'</b><small>'+(x?pct(x.pct)+' de '+short(x.vig)+' vigente':'Sin reporte PIIP')+'</small></div>'+
+        '<div class="kpi"><span>Contratado</span><b>'+short(vc)+'</b><small>'+C.length+' contrato(s)</small></div></section>';
+      var sx=S.ejec&&S.ejec.porProyecto&&p.bpin?S.ejec.porProyecto[p.bpin]:null;
+      if(sx) html+='<section class="card"><div class="row spread"><h2>Ejecución en el sistema financiero (SAP)</h2><span class="help">'+esc(S.ejec.archivo||'')+(S.ejec.corte?' · corte '+esc(S.ejec.corte):'')+'</span></div><dl class="kv"><dt>Definitivo</dt><dd class="money">'+money(sx.pd)+'</dd><dt>Compromisos</dt><dd class="money">'+money(sx.comp)+' ('+pct(sx.pd?sx.comp/sx.pd:null)+')</dd><dt>Obligaciones</dt><dd class="money">'+money(sx.obl)+'</dd><dt>Pagos</dt><dd class="money">'+money(sx.pag)+'</dd>'+(x?'<dt>Diferencia con PIIP</dt><dd class="money">Obligado SAP '+money(sx.obl)+' vs. PIIP '+money(x.obl)+(Math.abs(sx.obl-x.obl)>1?' <span class="pill warn">No coincide</span>':' <span class="pill ok">Coincide</span>')+'</dd>':'')+'</dl></section>';
+      html+='<section class="card"><div class="row spread"><h2>Datos básicos</h2><button type="button" class="b sm" data-act="saveBasic">Guardar cambios</button></div><div class="form">'+
+        '<label class="f full">Nombre del proyecto<input type="text" id="bNombre" value="'+esc(p.nombre||'')+'"></label>'+
+        '<label class="f">BPIN<input type="text" id="bBpin" value="'+esc(p.bpin||'')+'"'+(p.bpin&&p._id===cleanId(p.bpin)?' readonly':'')+'></label>'+
+        '<label class="f">Sector<input type="text" id="bSector" value="'+esc(b.sec||p.sector||'')+'"></label>'+
+        '<label class="f">Línea estratégica PDM<select id="bLinea"><option value="">—</option>'+Object.keys(lineas()).map(function(k){var cur=String(b.l||p.linea||'');return '<option value="'+esc(k)+'"'+(cur===k?' selected':'')+'>'+esc(k+'. '+lineas()[k])+'</option>'}).join('')+'</select></label>'+
+        '<label class="f">Responsable<input type="text" id="bResp" value="'+esc(b.resp||p.responsable||'')+'"></label>'+
+        '<label class="f">Territorio<select id="bTerr"><option value="">—</option>'+terrs().map(function(x){var cur=p.territorio||b.terr||'';return '<option'+(cur===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label>'+
+        '<label class="f">Costo total (MGA)<input type="text" id="bCosto" value="'+esc(p.costoTotal?fmt(p.costoTotal):'')+'" inputmode="decimal"></label>'+
+        '<label class="f full">Objetivo general<textarea id="bObj" rows="2">'+esc(p.objetivo||'')+'</textarea></label>'+
+        '<label class="f">Población afectada<input type="text" id="bPobA" value="'+esc(p.pobAfectada||'')+'"></label>'+
+        '<label class="f">Población objetivo<input type="text" id="bPobO" value="'+esc(p.pobObjetivo||'')+'"></label>'+
+        '</div>'+(p.productos&&p.productos.length?'<h3 class="lab">Productos de la cadena de valor (MGA)</h3><div class="tbl"><table><thead><tr><th>Producto</th><th>Unidad</th><th class="n">Meta</th><th class="n">Costo</th></tr></thead><tbody>'+p.productos.map(function(x){return '<tr><td>'+esc(x.nombre)+'</td><td>'+esc(x.unidad||'')+'</td><td class="n">'+fnum(CORE.num(x.meta))+'</td><td class="n">'+fmt(CORE.num(x.costo))+'</td></tr>'}).join('')+'</tbody></table></div>':'')+
+        '<p class="help">Origen: '+esc(p.origen||'Matriz PDM')+(p.actualizado?' · Actualizado '+esc(new Date(p.actualizado).toLocaleString('es-CO')):'')+'</p></section>';
+      html+='<section class="card"><div class="row spread"><h2>Zona de riesgo</h2></div><div class="row"><button type="button" class="b danger sm" data-act="askDelProj">Eliminar proyecto del banco</button><span id="delProjBox"></span></div></section>';
+    }
+    if(t==='problema') html+=treeView(p);
+    if(t==='metas'){
+      html+='<section class="card"><h2>Metas del plan de desarrollo que atiende</h2>'+(MS.length?'<div class="tbl"><table><thead><tr><th>Meta de producto</th><th>Programa</th><th class="n">Prog. 2026</th><th class="n">Meta acum. 2026</th><th class="n">% físico</th><th class="n">% financiero</th><th>Estado</th></tr></thead><tbody>'+
+        MS.map(function(m){var c=CORE.metaCalc(m,S.edits[m.k]);return '<tr><td>'+esc(m.m)+'<br><small style="color:var(--muted)">'+esc(m.i)+'</small></td><td>'+esc(m.p)+'</td><td class="n">'+fnum(m.p26)+'</td><td class="n">'+fnum(c.a26)+'</td><td class="n">'+pct(c.fis26)+'</td><td class="n">'+pct(c.fin26)+'</td><td>'+(c.rez?'<span class="pill bad">Rezagada</span>':'<span class="pill ok">Al día</span>')+'</td></tr>'}).join('')+'</tbody></table></div><p class="help">Para actualizar la meta acumulada, los compromisos o las observaciones, ve al módulo Plan de desarrollo.</p>':'<p class="help">Este proyecto no aparece vinculado a metas en la matriz del PDM'+(p.bpin?'':' (no tiene BPIN)')+'.</p>')+'</section>';
+    }
+    if(t==='seguimiento'){
+      if(!x) html+='<section class="card"><h2>Seguimiento PIIP</h2><p class="help">No hay datos de este proyecto en el último reporte PIIP cargado'+(latestPeriod()?' ('+esc(pName(latestPeriod()))+')':'')+'. Carga el reporte mensual en el módulo Seguimiento.</p></section>';
+      else html+='<section class="card"><div class="row spread"><h2>Ejecución según PIIP · '+esc(pName(latestPeriod()))+'</h2><span class="help">Obligado '+short(x.obl)+' de '+short(x.vig)+' ('+pct(x.pct)+') · avance físico '+pct(x.fis)+'</span></div>'+
+        '<div class="tbl"><table><thead><tr><th>Actividad</th><th class="n">Vigente</th><th class="n">Obligado acum.</th><th class="n">Obligado del mes</th><th class="n">%</th></tr></thead><tbody>'+x.acts.slice().sort(function(a,b){return b.vig-a.vig}).map(function(a){return '<tr><td>'+esc(a.n)+'</td><td class="n">'+fmt(a.vig)+'</td><td class="n">'+fmt(a.obl)+'</td><td class="n">'+(a.mes==null?'—':fmt(a.mes))+'</td><td class="n">'+pct(a.vig?a.obl/a.vig:null)+'</td></tr>'}).join('')+'</tbody></table></div>'+
+        '<div class="tbl"><table><thead><tr><th>Indicador</th><th class="n">Meta vigencia</th><th class="n">Avance</th><th class="n">%</th></tr></thead><tbody>'+Object.keys(x.inds).map(function(k){var i=x.inds[k];return '<tr><td>'+esc(i.n)+'<br><small style="color:var(--muted)">'+esc(i.i)+'</small></td><td class="n">'+fnum(i.meta)+'</td><td class="n">'+fnum(i.av)+'</td><td class="n">'+pct(i.meta>0?i.av/i.meta:null)+'</td></tr>'}).join('')+'</tbody></table></div></section>';
+      html+='<section class="card"><h2>Bitácora de seguimiento</h2><textarea id="pBitacora" rows="4" placeholder="Compromisos, alertas, visitas, próximos pasos…">'+esc(p.bitacora||'')+'</textarea><div class="row"><button type="button" class="b sm" data-act="saveBitacora">Guardar bitácora</button></div></section>';
+    }
+    if(t==='contratacion') html+=contratosBlock(C,p._id);
+    return html;
+  }
+
+  // Árbol de problemas
+  function blankTree(){return {problema:'',descripcion:'',causas:[{t:'',ind:['']}],efectos:[{t:'',ind:['']}]}}
+  function treeView(p){
+    var tr=S.draftTree&&S.draftTree.id===p._id?S.draftTree.t:(p.arbol&&p.arbol.problema?p.arbol:null);
+    var editing=S.draftTree&&S.draftTree.id===p._id;
+    var html='';
+    if(!editing){
+      if(!tr) return '<section class="card"><div class="empty"><b>Este proyecto aún no tiene árbol de problemas</b><span>Escribe el problema central y sus causas y efectos, o pide a la IA una primera propuesta para revisar.</span><div class="row"><button type="button" class="b pri" data-act="editTree">Construir árbol</button>'+(sample?'<button type="button" class="b" data-act="aiTree">Sugerir con IA</button>':'')+'</div></div><p class="note" id="aiMsg" hidden></p></section>';
+      html+='<section class="card"><div class="row spread"><h2>Árbol de problemas</h2><div class="row"><button type="button" class="b sm" data-act="editTree">Editar</button>'+(sample?'<button type="button" class="b sm" data-act="aiTree">Rehacer con IA</button>':'')+'</div></div><p class="note" id="aiMsg" hidden></p><div class="tree">';
+      var efs=tr.efectos||[], cas=tr.causas||[];
+      var effInd=[];efs.forEach(function(e){(e.ind||[]).forEach(function(i){if(i)effInd.push(i)})});
+      if(effInd.length) html+='<div class="tier">'+effInd.map(function(i){return '<div class="node ef ind"><small>Efecto indirecto</small>'+esc(i)+'</div>'}).join('')+'</div><div class="connector">▲</div>';
+      html+='<div class="tier">'+efs.filter(function(e){return e.t}).map(function(e){return '<div class="node ef"><small>Efecto directo</small>'+esc(e.t)+'</div>'}).join('')+'</div><div class="connector">▲</div>';
+      html+='<div class="node prob"><small>Problema central</small>'+esc(tr.problema)+'</div><div class="connector">▲</div>';
+      html+='<div class="tier">'+cas.filter(function(c){return c.t}).map(function(c){return '<div class="node ca"><small>Causa directa</small>'+esc(c.t)+'</div>'}).join('')+'</div>';
+      var caInd=[];cas.forEach(function(c){(c.ind||[]).forEach(function(i){if(i)caInd.push(i)})});
+      if(caInd.length) html+='<div class="connector">▲</div><div class="tier">'+caInd.map(function(i){return '<div class="node ca ind"><small>Causa indirecta</small>'+esc(i)+'</div>'}).join('')+'</div>';
+      html+='</div>'+(tr.descripcion?'<h3 class="lab">Descripción de la situación</h3><p class="help" style="white-space:pre-wrap">'+esc(tr.descripcion)+'</p>':'')+'</section>';
+      return html;
+    }
+    var grp=function(kind,label,list){return '<div class="edgroup"><div class="row spread"><span class="lab">'+label+'</span><button type="button" class="b sm" data-act="addItem" data-kind="'+kind+'">+ '+(kind==='causas'?'Causa directa':'Efecto directo')+'</button></div>'+
+      list.map(function(it,i){return '<div class="edrow"><textarea rows="1" data-tk="'+kind+'" data-i="'+i+'" placeholder="'+(kind==='causas'?'Causa directa':'Efecto directo')+' '+(i+1)+'">'+esc(it.t)+'</textarea><button type="button" class="b sm ghost" data-act="delItem" data-kind="'+kind+'" data-i="'+i+'" aria-label="Quitar">✕</button></div>'+
+        '<div class="subs">'+(it.ind||[]).map(function(s,j){return '<div class="edrow"><textarea rows="1" data-tk="'+kind+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(kind==='causas'?'Causa':'Efecto')+' indirecta '+(i+1)+'.'+(j+1)+'">'+esc(s)+'</textarea><button type="button" class="b sm ghost" data-act="delSub" data-kind="'+kind+'" data-i="'+i+'" data-j="'+j+'" aria-label="Quitar">✕</button></div>'}).join('')+
+        '<div><button type="button" class="b sm ghost" data-act="addSub" data-kind="'+kind+'" data-i="'+i+'">+ indirecta</button></div></div>'}).join('')+'</div>'};
+    html+='<section class="card"><div class="row spread"><h2>Editar árbol de problemas</h2><div class="row">'+(sample?'<button type="button" class="b sm" data-act="aiTree">Sugerir con IA</button>':'')+'<button type="button" class="b sm" data-act="cancelTree">Cancelar</button><button type="button" class="b pri sm" data-act="saveTree">Guardar árbol</button></div></div><p class="note" id="aiMsg" hidden></p>'+
+      '<div class="editor"><label class="f">Problema central<textarea id="tProb" rows="2" placeholder="Situación negativa que afecta a la población">'+esc(tr.problema)+'</textarea></label>'+
+      '<label class="f">Descripción de la situación existente<textarea id="tDesc" rows="3">'+esc(tr.descripcion||'')+'</textarea></label>'+
+      '<div class="grid2">'+grp('causas','Causas',tr.causas)+grp('efectos','Efectos',tr.efectos)+'</div></div></section>';
+    return html;
+  }
+  function readTreeDom(){
+    var t=S.draftTree.t, p=document.getElementById('tProb'), d=document.getElementById('tDesc');
+    if(p) t.problema=p.value; if(d) t.descripcion=d.value;
+    [].forEach.call(document.querySelectorAll('textarea[data-tk]'),function(el){
+      var k=el.getAttribute('data-tk'), i=+el.getAttribute('data-i'), j=el.getAttribute('data-j');
+      if(!t[k][i]) return; if(j==null) t[k][i].t=el.value; else t[k][i].ind[+j]=el.value;
+    });
+  }
+  function cleanTree(t){
+    var f=function(L){return L.map(function(x){return {t:String(x.t||'').trim(),ind:(x.ind||[]).map(function(s){return String(s||'').trim()}).filter(Boolean)}}).filter(function(x){return x.t||x.ind.length})};
+    return {problema:String(t.problema||'').trim(),descripcion:String(t.descripcion||'').trim(),causas:f(t.causas||[]),efectos:f(t.efectos||[])};
+  }
+
+  // ---------- PLAN DE DESARROLLO ----------
+  function vPlan(){
+    if(!S.pdm) return head('Plan de desarrollo','Metas del plan de desarrollo','')+emptyLoad('metas del plan de desarrollo');
+    var M=metas(), E=S.edits, f=S.f, ls=lineas(), q=f.q.toLowerCase();
+    var res=CORE.resumenLineas(M,E,ls);
+    var L=M.filter(function(m){
+      if(f.linea&&m.l!==f.linea) return false;
+      if(f.ods&&m.ods!==f.ods) return false;
+      var c=CORE.metaCalc(m,E[m.k]);
+      if(f.chip==='rez'&&!c.rez) return false;
+      if(f.chip==='sin'&&!(c.y26==='no')) return false;
+      if(f.chip==='obs'&&!c.obs) return false;
+      return !q||(m.m+' '+m.i+' '+m.p+' '+m.r+' '+m.b.join(' ')).toLowerCase().indexOf(q)>-1;
+    });
+    var html=head('Módulo','Plan de desarrollo',esc(S.pdm.titulo||'Metas de producto del Plan Indicativo')+(S.pdm.corte?' · Corte '+esc(S.pdm.corte):'')+'. Abre una meta para actualizar su avance, compromisos, territorio u observaciones.');
+    html+='<section class="card"><h2>Resumen por línea estratégica</h2><div class="tbl"><table><thead><tr><th>Línea</th><th class="n">Metas</th><th class="n">2024</th><th class="n">2025</th><th class="n">2026 con ejecución</th><th class="n">Rezagadas</th><th class="n">Avance 2024-26</th><th class="n">Avance cuatrienio</th><th class="n">Inversión prog. 2026</th><th class="n">Compromisos 2026</th><th class="n">% fin.</th></tr></thead><tbody>'+
+      res.map(function(o){return '<tr class="click" data-linea="'+esc(o.l)+'"><td><b>'+esc(o.l)+'.</b> '+esc(o.n)+'</td><td class="n">'+o.metas+'</td><td class="n">'+o.c24+'/'+o.p24+'</td><td class="n">'+o.c25+'/'+o.p25+'</td><td class="n">'+o.c26+'/'+o.p26+'</td><td class="n">'+o.rez+'</td><td class="n">'+pct(o.av3)+'</td><td class="n">'+pct(o.avC)+'</td><td class="n">'+fmt(o.i26)+'</td><td class="n">'+fmt(o.comp)+'</td><td class="n">'+pct(o.fin)+'</td></tr>'}).join('')+'</tbody></table></div><p class="help">Cumplida 2024 y 2025: meta programada y con recursos. Cumplida 2026: meta acumulada mayor que 0. Rezagada: alguna vigencia programada y no cumplida.</p></section>';
+    var OD=CORE.resumenODS(M,E,S.pdm.odsNombres||{});
+    if(OD.length) html+='<section class="card"><div class="row spread"><h2>Aporte a los Objetivos de Desarrollo Sostenible</h2><span class="help">Clic en un ODS para ver sus metas</span></div><div class="tbl"><table><thead><tr><th>ODS</th><th class="n">Metas</th><th class="n">Al día</th><th class="n">Rezagadas</th><th class="n">Proyectos</th><th class="n">Avance 2024-26</th><th class="n">Inversión 2024-26</th><th class="n">Compromisos 2026</th><th>Estado</th></tr></thead><tbody>'+
+      OD.map(function(o){return '<tr class="click" data-odsf="'+esc(o.ods)+'"><td><b>ODS '+esc(o.ods)+'</b> '+esc(o.n)+'</td><td class="n">'+o.metas+'</td><td class="n">'+o.aldia+'</td><td class="n">'+o.rez+'</td><td class="n">'+o.nProy+'</td><td class="n">'+pct(o.av3)+'</td><td class="n">'+fmt(o.inv)+'</td><td class="n">'+fmt(o.comp)+'</td><td><span class="pill '+(o.estado==='Cumple'?'ok':o.estado==='En riesgo'?'bad':'warn')+'">'+esc(o.estado)+'</span></td></tr>'}).join('')+'</tbody></table></div></section>';
+    html+='<div class="filters">'+['all:Todas','rez:Rezagadas','sin:Sin ejecución 2026','obs:Con observaciones'].map(function(c){var k=c.split(':');return '<button type="button" class="chip" data-chip="'+k[0]+'" aria-pressed="'+(f.chip===k[0])+'">'+k[1]+'</button>'}).join('')+
+      '<select id="fLinea" aria-label="Línea"><option value="">Todas las líneas</option>'+Object.keys(ls).map(function(k){return '<option value="'+esc(k)+'"'+(f.linea===k?' selected':'')+'>'+esc(k+'. '+ls[k])+'</option>'}).join('')+'</select>'+
+      (OD.length?'<select id="fOds" aria-label="ODS"><option value="">Todos los ODS</option>'+OD.map(function(o){return '<option value="'+esc(o.ods)+'"'+(f.ods===o.ods?' selected':'')+'>ODS '+esc(o.ods)+'</option>'}).join('')+'</select>':'')+
+      '<input type="search" id="fQ" placeholder="Buscar meta, indicador, programa o BPIN" value="'+esc(f.q)+'" aria-label="Buscar meta"></div>';
+    html+='<p class="help">'+L.length+' de '+M.length+' metas</p><div class="tbl"><table><thead><tr><th>Meta de producto</th><th>Programa · Responsable</th><th class="n">Prog. 2026</th><th class="n">Meta acum. 2026</th><th class="n">% físico</th><th class="n">Inv. prog. 2026</th><th class="n">Compromisos</th><th class="n">% fin.</th><th>Estado</th></tr></thead><tbody>'+
+      L.map(function(m){var c=CORE.metaCalc(m,E[m.k]);return '<tr class="click" data-meta="'+esc(m.k)+'"><td>'+esc(m.m)+'<br><small style="color:var(--muted)">'+esc(m.i)+(m.b.length?' · BPIN '+esc(m.b.join(', ')):'')+'</small></td><td>'+esc(m.p)+'<br><small style="color:var(--muted)">'+esc(m.r)+'</small></td><td class="n">'+fnum(m.p26)+'</td><td class="n">'+fnum(c.a26)+'</td><td class="n">'+pct(c.fis26)+'</td><td class="n">'+fmt(m.i26)+'</td><td class="n">'+fmt(c.c26)+'</td><td class="n">'+pct(c.fin26)+'</td><td>'+(c.rez?'<span class="pill bad">Rezagada</span>':c.y26==='si'?'<span class="pill ok">Con ejecución</span>':'<span class="pill na">—</span>')+'</td></tr>'+
+        (S.f.openMeta===m.k?metaEditor(m,c):'')}).join('')+'</tbody></table></div>';
+    return html;
+  }
+  function metaEditor(m,c){
+    return '<tr><td colspan="9" style="background:var(--sunk)"><div class="form">'+
+      '<label class="f">Meta acumulada 2026<input type="text" id="eA26" value="'+esc(fnum(c.a26))+'" inputmode="decimal"></label>'+
+      '<label class="f">Compromisos 2026 ($)<input type="text" id="eC26" value="'+esc(fmt(c.c26))+'" inputmode="decimal"></label>'+
+      '<label class="f">Obligaciones 2026 ($)<input type="text" id="eO26" value="'+esc(fmt(c.o26))+'" inputmode="decimal"></label>'+
+      '<label class="f">Pagos 2026 ($)<input type="text" id="eG26" value="'+esc(fmt(c.g26))+'" inputmode="decimal"></label>'+
+      '<label class="f">Territorio<select id="eT"><option value="">—</option>'+terrs().map(function(x){return '<option'+(c.t===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label>'+
+      '<label class="f full">Observaciones<textarea id="eObs" rows="2">'+esc(c.obs)+'</textarea></label>'+
+      '</div><div class="row" style="margin-top:10px"><button type="button" class="b pri sm" data-act="saveMeta" data-k="'+esc(m.k)+'">Guardar meta</button><button type="button" class="b sm" data-act="closeMeta">Cerrar</button>'+
+      '<span class="help">Línea base '+fnum(m.lb)+' · meta cuatrienio '+fnum(m.mc)+' · prog. 2024 '+fnum(m.p24)+' · 2025 '+fnum(m.p25)+' · 2027 '+fnum(m.p27)+'</span></div></td></tr>';
+  }
+
+  // ---------- FUENTES ----------
+  function vFuentes(){
+    var F=S.fuentes?S.fuentes.filas:[];
+    if(!F.length&&!S.ejec) return head('Módulo','Fuentes de financiación','')+emptyLoad('fuentes de financiación');
+    if(!F.length) return head('Módulo','Fuentes de financiación del municipio','Ejecución según el reporte del sistema financiero.')+ejecFuentes();
+    var G={},T={pd:0,comp:0,obl:0,pag:0};
+    F.forEach(function(f){var g=G[f.g]||(G[f.g]={g:f.g,rows:[],pd:0,comp:0,obl:0,pag:0});g.rows.push(f);['pd','comp','obl','pag'].forEach(function(k){g[k]+=f[k];T[k]+=f[k]})});
+    var html=head('Módulo','Fuentes de financiación del municipio','Ejecución 2026 por fuente, según la ejecución presupuestal de inversión de Hacienda cargada en la matriz.');
+    html+='<section class="kpis"><div class="kpi"><span>Presupuesto definitivo</span><b>'+short(T.pd)+'</b></div><div class="kpi"><span>Compromisos</span><b>'+short(T.comp)+'</b><small>'+pct(T.pd?T.comp/T.pd:null)+'</small></div><div class="kpi"><span>Obligaciones</span><b>'+short(T.obl)+'</b><small>'+pct(T.pd?T.obl/T.pd:null)+'</small></div><div class="kpi"><span>Pagos</span><b>'+short(T.pag)+'</b><small>'+pct(T.pd?T.pag/T.pd:null)+'</small></div></section>';
+    Object.keys(G).forEach(function(k){var g=G[k];
+      html+='<section class="card"><div class="row spread"><h2>'+esc(g.g)+'</h2><span class="help">'+short(g.comp)+' comprometido de '+short(g.pd)+' ('+pct(g.pd?g.comp/g.pd:null)+')</span></div><div class="tbl"><table><thead><tr><th>Código</th><th>Fuente</th><th class="n">Presup. inicial</th><th class="n">Presup. definitivo</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th class="n">% comp.</th><th style="min-width:120px"></th></tr></thead><tbody>'+
+        g.rows.map(function(f){var x=f.pd?f.comp/f.pd:null;return '<tr><td class="n" style="text-align:left">'+esc(f.c)+'</td><td>'+esc(f.n)+'</td><td class="n">'+fmt(f.pi)+'</td><td class="n">'+fmt(f.pd)+'</td><td class="n">'+fmt(f.comp)+'</td><td class="n">'+fmt(f.obl)+'</td><td class="n">'+fmt(f.pag)+'</td><td class="n">'+pct(x)+'</td><td>'+bar(x)+'</td></tr>'}).join('')+'</tbody></table></div></section>';
+    });
+    return html+ejecFuentes();
+  }
+  function ejecFuentes(){
+    var E=S.ejec; if(!E) return '';
+    var F=E.porFuente||{}, ks=Object.keys(F).sort(function(a,b){return F[b].pd-F[a].pd}), T=E.totales||{};
+    return '<section class="card"><div class="row spread"><h2>Ejecución según sistema financiero (SAP)</h2><span class="help">'+esc(E.archivo||'')+(E.corte?' · corte '+esc(E.corte):'')+'</span></div>'+
+      '<dl class="kv"><dt>Presupuesto definitivo</dt><dd class="money">'+money(T.pd)+'</dd><dt>Compromisos</dt><dd class="money">'+money(T.comp)+' ('+pct(T.pd?T.comp/T.pd:null)+')</dd><dt>Obligaciones</dt><dd class="money">'+money(T.obl)+'</dd><dt>Pagos</dt><dd class="money">'+money(T.pag)+'</dd></dl>'+
+      (ks.length?'<div class="tbl"><table><thead><tr><th>Fuente / fondo</th><th class="n">Definitivo</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th class="n">% comp.</th><th style="min-width:120px"></th></tr></thead><tbody>'+
+        ks.map(function(k){var f=F[k],x=f.pd?f.comp/f.pd:null;return '<tr><td>'+esc(k)+'</td><td class="n">'+fmt(f.pd)+'</td><td class="n">'+fmt(f.comp)+'</td><td class="n">'+fmt(f.obl)+'</td><td class="n">'+fmt(f.pag)+'</td><td class="n">'+pct(x)+'</td><td>'+bar(x)+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="help">El reporte no tenía columna de fuente o fondo.</p>')+'</section>';
+  }
+
+  // ---------- SEGUIMIENTO ----------
+  function vSeguimiento(){
+    var lp=latestPeriod(), X=piip(), list=Object.keys(X).map(function(b){return X[b]}).sort(function(a,b){return b.vig-a.vig});
+    var html=head('Módulo 3','Seguimiento mensual','Sube cada mes el Excel "Proyecto seguimiento actividades acumulado" que exportas de PIIP. Se guarda por periodo y se cruza con cada proyecto del banco por su BPIN.');
+    html+='<section class="card"><div class="row spread"><h2>Cargar reporte PIIP</h2><span class="help">'+(Object.keys(S.periods).length?'Meses guardados: '+Object.keys(S.periods).sort().map(pName).join(', '):'Aún no hay meses guardados')+'</span></div>'+
+      '<label class="drop" id="piipDrop"><strong>Arrastra aquí el Excel exportado de PIIP</strong><span class="help">El periodo se toma del propio archivo.</span><input type="file" id="piipFile" accept=".xlsx,.xls,.csv"></label>'+
+      (S.pendingPiip?'<div class="row spread note"><span>'+esc(pName(S.pendingPiip.period))+': '+Object.keys(S.pendingPiip.cat.proyectos).length+' proyectos y '+S.pendingPiip.rows+' actividades listos para guardar'+(S.periods[S.pendingPiip.period]?' (reemplaza el mes ya guardado)':'')+'.</span><span class="row"><button type="button" class="b pri sm" data-act="savePiip"'+(db?'':' disabled')+'>Guardar '+esc(pName(S.pendingPiip.period))+'</button><button type="button" class="b sm" data-act="dropPiip">Descartar</button></span></div>':'')+
+      '<p class="note" id="piipMsg" hidden></p></section>';
+    if(!lp) return html;
+    var T={vig:0,obl:0,mes:0,hasMes:false,sin:0}; list.forEach(function(x){T.vig+=x.vig;T.obl+=x.obl;if(x.mes!=null){T.mes+=x.mes;T.hasMes=true;}if(x.vig>0&&x.obl===0)T.sin++;});
+    html+='<section class="kpis"><div class="kpi"><span>Valor vigente · '+esc(pName(lp))+'</span><b>'+short(T.vig)+'</b><small>'+list.length+' proyectos</small></div><div class="kpi"><span>Obligado acumulado</span><b>'+short(T.obl)+'</b><small>'+pct(T.vig?T.obl/T.vig:null)+'</small></div><div class="kpi"><span>Obligado en el mes</span><b>'+(T.hasMes?short(T.mes):'—')+'</b><small>'+(T.hasMes?'frente a '+esc(pName(CORE.prevId(lp))):'Falta el mes anterior')+'</small></div><div class="kpi warn"><span>Sin ejecución</span><b>'+T.sin+'</b><small>vigente sin obligar</small></div></section>';
+    html+='<section class="card"><h2>Ejecución por proyecto · '+esc(pName(lp))+'</h2><div class="tbl"><table><thead><tr><th>Proyecto</th><th class="n">Vigente</th><th class="n">Obligado</th><th class="n">Del mes</th><th class="n">% fin.</th><th class="n">Avance físico</th><th>En banco</th></tr></thead><tbody>'+
+      list.map(function(x){var id=cleanId(x.b), inB=!!S.proyectos[id];return '<tr'+(inB?' class="click" data-proj="'+esc(id)+'" data-tab="seguimiento"':'')+'><td>'+esc(x.n)+'<br><small style="color:var(--muted)">BPIN '+esc(x.b)+'</small></td><td class="n">'+fmt(x.vig)+'</td><td class="n">'+fmt(x.obl)+'</td><td class="n">'+(x.mes==null?'—':fmt(x.mes))+'</td><td class="n">'+pct(x.pct)+'</td><td class="n">'+pct(x.fis)+'</td><td>'+(inB?'<span class="pill ok">Sí</span>':'<span class="pill na">No</span>')+'</td></tr>'}).join('')+'</tbody></table></div></section>';
+    return html;
+  }
+
+  // ---------- CONTRATACIÓN ----------
+  function contratosBlock(C,projId){
+    var opts=projList().map(function(p){return '<option value="'+esc(p._id)+'"'+(projId===p._id?' selected':'')+'>'+esc((p.bpin?p.bpin+' · ':'')+String(p.nombre||'').slice(0,90))+'</option>'}).join('');
+    var ed=S.f.editCont?S.contratos[S.f.editCont]||{}:{};
+    var html='<section class="card"><div class="row spread"><h2>'+(S.f.editCont?'Editar contrato':'Registrar contrato')+'</h2>'+(S.f.editCont?'<button type="button" class="b sm" data-act="cancelCont">Cancelar edición</button>':'')+'</div><div class="form">'+
+      (projId?'<input type="hidden" id="cProy" value="'+esc(projId)+'">':'<label class="f full">Proyecto<select id="cProy"><option value="">— Selecciona el proyecto —</option>'+opts+'</select></label>')+
+      '<label class="f">Número de contrato<input type="text" id="cNum" value="'+esc(ed.numero||'')+'"></label>'+
+      '<label class="f">Modalidad<select id="cMod">'+MODALIDADES.map(function(x){return '<option'+(ed.modalidad===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label>'+
+      '<label class="f">Estado<select id="cEst">'+EST_CONT.map(function(x){return '<option'+(ed.estado===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label>'+
+      '<label class="f full">Objeto<textarea id="cObj" rows="2">'+esc(ed.objeto||'')+'</textarea></label>'+
+      '<label class="f">Contratista<input type="text" id="cCon" value="'+esc(ed.contratista||'')+'"></label>'+
+      '<label class="f">NIT / C.C.<input type="text" id="cNit" value="'+esc(ed.nit||'')+'"></label>'+
+      '<label class="f">Valor del contrato ($)<input type="text" id="cVal" inputmode="decimal" value="'+esc(ed.valor?fmt(ed.valor):'')+'"></label>'+
+      '<label class="f">Valor pagado ($)<input type="text" id="cPag" inputmode="decimal" value="'+esc(ed.pagado?fmt(ed.pagado):'')+'"></label>'+
+      '<label class="f">Fecha de inicio<input type="date" id="cIni" value="'+esc(ed.inicio||'')+'"></label>'+
+      '<label class="f">Plazo (meses)<input type="number" id="cPlazo" min="0" step="0.5" value="'+esc(ed.plazo||'')+'"></label>'+
+      '<label class="f">Avance físico (%)<input type="number" id="cAv" min="0" max="100" value="'+esc(ed.avance||'')+'"></label>'+
+      '<label class="f">Supervisor / interventor<input type="text" id="cSup" value="'+esc(ed.supervisor||'')+'"></label>'+
+      '<label class="f">Fuente de financiación<input type="text" id="cFte" value="'+esc(ed.fuente||'')+'" list="fteList"></label>'+
+      '<label class="f full">Enlace SECOP<input type="text" id="cSecop" value="'+esc(ed.secop||'')+'" placeholder="https://community.secop.gov.co/…"></label>'+
+      '</div><datalist id="fteList">'+(S.fuentes?S.fuentes.filas:[]).map(function(f){return '<option value="'+esc(f.n)+'">'}).join('')+'</datalist>'+
+      '<div class="row"><button type="button" class="b pri" data-act="saveCont"'+(db?'':' disabled')+'>'+(S.f.editCont?'Guardar cambios':'Registrar contrato')+'</button><span class="help" id="contMsg"></span></div></section>';
+    html+='<section class="card"><h2>Contratos'+(projId?' del proyecto':'')+' ('+C.length+')</h2>'+(C.length?'<div class="tbl"><table><thead><tr><th>Contrato</th>'+(projId?'':'<th>Proyecto</th>')+'<th>Contratista</th><th>Modalidad</th><th class="n">Valor</th><th class="n">Pagado</th><th class="n">Avance</th><th>Estado</th><th></th></tr></thead><tbody>'+
+      C.sort(function(a,b){return String(b.inicio||'').localeCompare(String(a.inicio||''))}).map(function(c){var secop=/^https:\/\//.test(c.secop||'')?'<a href="'+esc(c.secop)+'" target="_blank" rel="noopener">SECOP ↗</a>':'';
+        var cls=c.estado==='Suspendido'?'bad':(c.estado==='Terminado'||c.estado==='Liquidado')?'ok':'info';
+        return '<tr><td><b>'+esc(c.numero||'s/n')+'</b><br><small style="color:var(--muted)">'+esc(String(c.objeto||'').slice(0,140))+'</small><br><small>'+(c.inicio?'Inicio '+esc(c.inicio):'')+(c.plazo?' · '+esc(c.plazo)+' meses':'')+' '+secop+'</small></td>'+(projId?'':'<td>'+esc(String(projName(c.proy)).slice(0,80))+'</td>')+'<td>'+esc(c.contratista||'')+'</td><td>'+esc(c.modalidad||'')+'</td><td class="n">'+fmt(+c.valor||0)+'</td><td class="n">'+fmt(+c.pagado||0)+'</td><td class="n">'+(c.avance!==''&&c.avance!=null?esc(c.avance)+'%':'—')+'</td><td><span class="pill '+cls+'">'+esc(c.estado||'')+'</span></td><td class="row"><button type="button" class="b sm" data-act="editCont" data-id="'+esc(c._id)+'">Editar</button><button type="button" class="b sm danger" data-act="delCont" data-id="'+esc(c._id)+'">'+(S.f.delCont===c._id?'Confirmar':'Eliminar')+'</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="help">Aún no hay contratos registrados.</p>')+'</section>';
+    return html;
+  }
+  function vContratacion(){
+    var C=Object.keys(S.contratos).map(function(k){var c=S.contratos[k];c._id=k;return c}), f=S.f, q=f.cq.toLowerCase();
+    var L=C.filter(function(c){if(f.cest&&c.estado!==f.cest)return false;return !q||(String(c.numero)+' '+c.objeto+' '+c.contratista+' '+projName(c.proy)).toLowerCase().indexOf(q)>-1});
+    var tv=C.reduce(function(s,c){return s+(+c.valor||0)},0), tp=C.reduce(function(s,c){return s+(+c.pagado||0)},0);
+    return head('Módulo 4','Contratación','Registra los contratos de cada proyecto: modalidad, contratista, valor, plazo, avance, supervisión y enlace SECOP.')+
+      '<section class="kpis"><div class="kpi"><span>Contratos</span><b>'+C.length+'</b></div><div class="kpi"><span>Valor contratado</span><b>'+short(tv)+'</b></div><div class="kpi"><span>Pagado</span><b>'+short(tp)+'</b><small>'+pct(tv?tp/tv:null)+'</small></div><div class="kpi warn"><span>Suspendidos</span><b>'+C.filter(function(c){return c.estado==='Suspendido'}).length+'</b></div></section>'+
+      '<div class="filters"><select id="fCest" aria-label="Estado"><option value="">Todos los estados</option>'+EST_CONT.map(function(x){return '<option'+(f.cest===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select><input type="search" id="fCq" placeholder="Buscar contrato, contratista o proyecto" value="'+esc(f.cq)+'" aria-label="Buscar contrato"></div>'+
+      contratosBlock(L,null);
+  }
+
+  // ---------- INFORMES ----------
+  function vInformes(){
+    var R=[
+      ['seguimiento','Informe de seguimiento al plan','Resumen por línea, aporte a los ODS y listado de metas rezagadas con su responsable y observación.',!!S.pdm],
+      ['accion','Plan de Acción 2026','Cada meta del año con su proyecto, responsable, meta 2026, inversión programada, ejecución física y financiera y territorio.',!!S.pdm],
+      ['indicativo','Plan Indicativo 2024-2027','Metas de producto con línea base, meta del cuatrienio y programación física y financiera por vigencia.',!!S.pdm],
+      ['ods','Aporte a los ODS','Metas, metas al día, rezagadas, proyectos e inversión por Objetivo de Desarrollo Sostenible.',!!(S.pdm&&S.pdm.metas.some(function(m){return m.ods}))],
+      ['sap','Ejecución SAP por proyecto','Definitivo, compromisos, obligaciones y pagos del sistema financiero, cruzados con PIIP y el banco.',!!S.ejec],
+      ['lineas','Resumen por línea estratégica','Cumplimiento 2024-2026, avance del cuatrienio e inversión por línea (informe al Concejo).',!!S.pdm],
+      ['metas','Matriz de metas actualizada','Las metas del PDM con los avances, compromisos, territorio y observaciones registrados aquí.',!!S.pdm],
+      ['proyectos','Consolidado de proyectos','Presupuesto, compromisos, pagos, obligado PIIP, avance físico, contratos y metas vinculadas por proyecto.',Object.keys(S.proyectos).length>0],
+      ['arboles','Árboles de problemas','Problema central, causas y efectos de cada proyecto.',Object.keys(S.proyectos).length>0],
+      ['contratos','Contratos','Todos los contratos registrados con su proyecto.',Object.keys(S.contratos).length>0],
+      ['fuentes','Ejecución por fuente','Presupuesto y ejecución 2026 por fuente de financiación.',!!(S.fuentes&&S.fuentes.filas.length)],
+      ['piip','Seguimiento PIIP del último mes','Ejecución por actividad del último reporte PIIP cargado.',!!latestPeriod()]
+    ];
+    return head('Informes','Informes para descargar','Cada informe se descarga como CSV y abre en Excel. Los datos salen de lo que está guardado en el banco en este momento.')+
+      '<div class="grid3">'+R.map(function(r){return '<div class="modlink"><h3>'+esc(r[1])+'</h3><p>'+esc(r[2])+'</p><button type="button" class="b'+(r[3]?' pri':'')+'" data-rep="'+r[0]+'"'+(r[3]?'':' disabled')+'>'+(downloads?'Descargar CSV':'Copiar para Excel')+'</button></div>'}).join('')+'</div>';
+  }
+  function csvCell(v){var s=String(v==null?'':v);return /[;"\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+  function n2(v){return v==null||!isFinite(v)?'':(Math.round(v*100)/100).toFixed(2).replace('.',',')}
+  function p2(v){return v==null||!isFinite(v)?'':n2(v*100)}
+  async function offer(name,rows,btn){
+    var data='\uFEFF'+rows.map(function(r){return r.map(csvCell).join(';')}).join('\r\n'), old=btn.textContent;
+    if(downloads){ try{ await downloads.save({filename:name,data:data}); btn.textContent='Descargado'; }catch(e){ btn.textContent=e&&e.code==='declined'?old:'No se pudo descargar'; } }
+    else { try{ await navigator.clipboard.writeText(rows.map(function(r){return r.map(function(x){return String(x==null?'':x).replace(/[\t\n]/g,' ')}).join('\t')}).join('\n')); btn.textContent='Copiado: pégalo en Excel'; }catch(e){ btn.textContent='No disponible aquí'; } }
+    setTimeout(function(){btn.textContent=old},2400);
+  }
+  function report(k,btn){
+    var stamp=new Date().toISOString().slice(0,10), M=metas(), E=S.edits, X=piip(), mn=slug(munName());
+    var yn2=function(x){return x==='si'?'Sí':x==='no'?'No':'N/A'};
+    var bnames=function(m){return m.b.map(function(b){var p=S.proyectos[cleanId(b)];return b+(p&&p.nombre?' – '+p.nombre:'')}).join(' | ')};
+    if(k==='seguimiento'){ var rs=[['Informe de seguimiento al plan de desarrollo – '+munName()+(S.pdm.corte?' – corte '+S.pdm.corte:'')],[],['A. RESUMEN POR LÍNEA ESTRATÉGICA'],['Línea','Nombre','Metas','Con ejecución 2026','Programadas 2026','% cumplimiento 2026','Rezagadas','% avance 2024-2026','% avance cuatrienio','Inversión programada 2026','Compromisos 2026','% avance financiero']];
+      CORE.resumenLineas(M,E,lineas()).forEach(function(o){rs.push([o.l,o.n,o.metas,o.c26,o.p26,p2(o.p26?o.c26/o.p26:null),o.rez,p2(o.av3),p2(o.avC),n2(o.i26),n2(o.comp),p2(o.fin)])});
+      var od=CORE.resumenODS(M,E,S.pdm.odsNombres||{}); if(od.length){ rs.push([],['B. APORTE A LOS ODS'],['ODS','Objetivo','Metas','Al día','Rezagadas','% al día','Avance 2024-2026','Proyectos','Inversión 2024-2026','Compromisos 2026','Estado']); od.forEach(function(o){rs.push([o.ods,o.n,o.metas,o.aldia,o.rez,p2(o.pctAlDia),p2(o.av3),o.nProy,n2(o.inv),n2(o.comp),o.estado])}); }
+      rs.push([],[(od.length?'C':'B')+'. METAS REZAGADAS'],['Línea','Programa','Meta de producto','Indicador','Responsable','Proyecto(s)','Cumplida 2024','Cumplida 2025','Cumplida 2026','Prog. 2026','Meta acumulada 2026','% físico 2026','% financiero 2026','Observaciones']);
+      M.forEach(function(m){var c=CORE.metaCalc(m,E[m.k]);if(!c.rez)return;rs.push([m.l,m.p,m.m,m.i,m.r,bnames(m),yn2(c.y24),yn2(c.y25),yn2(c.y26),n2(m.p26),n2(c.a26),p2(c.fis26),p2(c.fin26),c.obs])});
+      return offer('Informe_seguimiento_'+mn+'_'+stamp+'.csv',rs,btn); }
+    if(k==='accion'){ var ra=[['Plan de Acción 2026 – '+munName()],[],['Línea','Sector','Programa','Cód. producto','Meta de producto','Indicador','Responsable','Proyecto(s) BPPIM','Meta programada 2026','Inversión programada 2026','Presupuesto definitivo 2026','Meta acumulada 2026','% avance físico','Compromisos 2026','Obligaciones 2026','Pagos 2026','% avance financiero','Territorio','ODS','Observaciones']];
+      M.filter(function(m){return m.p26>0||m.i26>0}).forEach(function(m){var c=CORE.metaCalc(m,E[m.k]);ra.push([m.l,m.s,m.p,m.c,m.m,m.i,m.r,bnames(m),n2(m.p26),n2(m.i26),n2(m.pd26),n2(c.a26),p2(c.fis26),n2(c.c26),n2(c.o26),n2(c.g26),p2(c.fin26),c.t,m.ods,c.obs])});
+      return offer('Plan_de_accion_2026_'+mn+'_'+stamp+'.csv',ra,btn); }
+    if(k==='indicativo'){ var ri=[['Plan Indicativo 2024-2027 – '+munName()],[],['Línea','Nombre de la línea','Sector','Cód. programa','Programa','Cód. producto','Meta de producto','Indicador','Responsable','Línea base','Meta cuatrienio','Prog. 2024','Recursos 2024','Prog. 2025','Recursos 2025','Prog. 2026','Recursos 2026','Prog. 2027','Cumplida 2024','Cumplida 2025','Cumplida 2026','Avance cuatrienio %','ODS','Meta ODS']];
+      M.forEach(function(m){var c=CORE.metaCalc(m,E[m.k]);ri.push([m.l,lineas()[m.l]||'',m.s,m.pc,m.p,m.c,m.m,m.i,m.r,n2(m.lb),n2(m.mc),n2(m.p24),n2(m.i24),n2(m.p25),n2(m.i25),n2(m.p26),n2(m.i26),n2(m.p27),yn2(c.y24),yn2(c.y25),yn2(c.y26),p2(c.avC),m.ods,m.odsm])});
+      return offer('Plan_indicativo_'+mn+'_'+stamp+'.csv',ri,btn); }
+    if(k==='ods'){ var ro=[['ODS','Objetivo','Metas PDM','Metas al día','Metas rezagadas','% al día','Avance promedio 2024-2026','Proyectos','Inversión 2024-2026','Compromisos 2026','Estado']];
+      CORE.resumenODS(M,E,S.pdm.odsNombres||{}).forEach(function(o){ro.push([o.ods,o.n,o.metas,o.aldia,o.rez,p2(o.pctAlDia),p2(o.av3),o.nProy,n2(o.inv),n2(o.comp),o.estado])});
+      return offer('Aporte_ODS_'+mn+'_'+stamp+'.csv',ro,btn); }
+    if(k==='sap'){ var rp=[['BPIN','Proyecto (SAP)','Proyecto (banco)','Definitivo SAP','Compromisos SAP','Obligaciones SAP','Pagos SAP','% comprometido','Obligado PIIP','Diferencia obligado SAP - PIIP']];
+      Object.keys(S.ejec.porProyecto||{}).forEach(function(b){var o=S.ejec.porProyecto[b],p=S.proyectos[cleanId(b)],x=X[b];rp.push([b,o.n,p?p.nombre:'',n2(o.pd),n2(o.comp),n2(o.obl),n2(o.pag),p2(o.pd?o.comp/o.pd:null),x?n2(x.obl):'',x?n2(o.obl-x.obl):''])});
+      return offer('Ejecucion_SAP_'+mn+'_'+stamp+'.csv',rp,btn); }
+    if(k==='lineas'){ var r=[['Cód. línea','Línea estratégica','Metas','Cumplidas 2024','Programadas 2024','Cumplidas 2025','Programadas 2025','Con ejecución 2026','Programadas 2026','Rezagadas','% avance 2024-2026','% avance cuatrienio','Inversión 2024','Inversión 2025','Inversión programada 2026','Compromisos 2026','% avance financiero 2026']];
+      CORE.resumenLineas(M,E,lineas()).forEach(function(o){r.push([o.l,o.n,o.metas,o.c24,o.p24,o.c25,o.p25,o.c26,o.p26,o.rez,p2(o.av3),p2(o.avC),n2(o.i24),n2(o.i25),n2(o.i26),n2(o.comp),p2(o.fin)])}); return offer('Resumen_por_linea_'+stamp+'.csv',r,btn); }
+    if(k==='metas'){ var r2=[['Línea','Sector','Programa','Cód. producto','Meta de producto','Indicador','Responsable','Proyecto(s) BPPIM','Línea base','Meta cuatrienio','Prog. 2024','Cumplida 2024','Prog. 2025','Cumplida 2025','Prog. 2026','Inversión programada 2026','Meta acumulada 2026','Cumplida 2026','Compromisos 2026','Obligaciones 2026','Pagos 2026','% físico 2026','% financiero 2026','Prog. 2027','Avance 2024-2026','Avance cuatrienio','Rezagada','Territorio','Observaciones']];
+      var yn=function(x){return x==='si'?'Sí':x==='no'?'No':'N/A'};
+      M.forEach(function(m){var c=CORE.metaCalc(m,E[m.k]);r2.push([m.l,m.s,m.p,m.c,m.m,m.i,m.r,m.b.join(' '),n2(m.lb),n2(m.mc),n2(m.p24),yn(c.y24),n2(m.p25),yn(c.y25),n2(m.p26),n2(m.i26),n2(c.a26),yn(c.y26),n2(c.c26),n2(c.o26),n2(c.g26),p2(c.fis26),p2(c.fin26),n2(m.p27),p2(c.av3),p2(c.avC),c.rez?'Sí':'No',c.t,c.obs])}); return offer('Matriz_metas_PDM_'+stamp+'.csv',r2,btn); }
+    if(k==='proyectos'){ var r3=[['BPIN','Proyecto','Estado','Línea','Sector','Responsable','Territorio','Presupuesto definitivo 2026','Compromisos','Pagos','% compromisos','Periodo PIIP','Vigente PIIP','Obligado PIIP','% obligado','Avance físico PIIP','Contratos','Valor contratado','Metas PDM vinculadas','Metas rezagadas','Árbol de problemas']];
+      projList().forEach(function(p){var b=p.banco||{},x=X[p.bpin],C=contratosDe(p._id),MS=p.bpin?metasDe(p.bpin):[];r3.push([p.bpin||'',p.nombre,p.estado,b.l||p.linea||'',b.sec||p.sector||'',b.resp||p.responsable||'',p.territorio||b.terr||'',n2(b.pd),n2(b.comp),n2(b.pag),p2(b.pd?b.comp/b.pd:null),x?pName(latestPeriod()):'',x?n2(x.vig):'',x?n2(x.obl):'',x?p2(x.pct):'',x?p2(x.fis):'',C.length,n2(C.reduce(function(s,c){return s+(+c.valor||0)},0)),MS.length,MS.filter(function(m){return CORE.metaCalc(m,E[m.k]).rez}).length,p.arbol&&p.arbol.problema?'Sí':'No'])}); return offer('Consolidado_proyectos_'+stamp+'.csv',r3,btn); }
+    if(k==='arboles'){ var r4=[['BPIN','Proyecto','Problema central','Tipo','N°','Descripción']];
+      projList().forEach(function(p){var t=p.arbol;if(!t||!t.problema)return;r4.push([p.bpin||'',p.nombre,t.problema,'Problema','','']);(t.causas||[]).forEach(function(c,i){r4.push([p.bpin||'',p.nombre,t.problema,'Causa directa',(i+1),c.t]);(c.ind||[]).forEach(function(s,j){r4.push([p.bpin||'',p.nombre,t.problema,'Causa indirecta',(i+1)+'.'+(j+1),s])})});(t.efectos||[]).forEach(function(c,i){r4.push([p.bpin||'',p.nombre,t.problema,'Efecto directo',(i+1),c.t]);(c.ind||[]).forEach(function(s,j){r4.push([p.bpin||'',p.nombre,t.problema,'Efecto indirecto',(i+1)+'.'+(j+1),s])})})}); return offer('Arboles_de_problemas_'+stamp+'.csv',r4,btn); }
+    if(k==='contratos'){ var r5=[['Número','Proyecto','BPIN','Objeto','Contratista','NIT/CC','Modalidad','Estado','Valor','Pagado','Fecha inicio','Plazo (meses)','Avance físico %','Supervisor','Fuente','SECOP']];
+      Object.keys(S.contratos).forEach(function(id){var c=S.contratos[id],p=S.proyectos[c.proy]||{};r5.push([c.numero,p.nombre||'',p.bpin||'',c.objeto,c.contratista,c.nit,c.modalidad,c.estado,n2(+c.valor||0),n2(+c.pagado||0),c.inicio,c.plazo,c.avance,c.supervisor,c.fuente,c.secop])}); return offer('Contratos_'+stamp+'.csv',r5,btn); }
+    if(k==='fuentes'){ var r6=[['Grupo','Código','Fuente','Presupuesto inicial','Presupuesto definitivo','Compromisos','Obligaciones','Pagos','% comprometido','% obligado','% pagado']];
+      S.fuentes.filas.forEach(function(f){r6.push([f.g,f.c,f.n,n2(f.pi),n2(f.pd),n2(f.comp),n2(f.obl),n2(f.pag),p2(f.pd?f.comp/f.pd:null),p2(f.pd?f.obl/f.pd:null),p2(f.pd?f.pag/f.pd:null)])}); return offer('Fuentes_'+stamp+'.csv',r6,btn); }
+    if(k==='piip'){ var r7=[['Periodo','BPIN','Proyecto','Sector','Actividad','Vigente','Obligado acumulado','Obligado del mes','% obligado']];
+      Object.keys(X).forEach(function(b){var x=X[b];x.acts.forEach(function(a){r7.push([pName(latestPeriod()),b,x.n,x.s,a.n,n2(a.vig),n2(a.obl),n2(a.mes),p2(a.vig?a.obl/a.vig:null)])})}); return offer('Seguimiento_PIIP_'+latestPeriod()+'.csv',r7,btn); }
+  }
+
+  // ---------- CARGAR DATOS ----------
+  function vCargar(){
+    var pa=S.pendingAnexo;
+    return head('Configuración','Cargar datos','El Anexo 1 – Matriz de seguimiento del PDM alimenta el plan de desarrollo (metas, líneas y programas), las fuentes de financiación y el listado de proyectos del banco. Vuelve a cargarlo cuando Hacienda o Planeación lo actualicen.')+
+      '<section class="card"><h2>Anexo 1 · Matriz de seguimiento del PDM</h2>'+
+      '<label class="drop" id="anexoDrop"><strong>Arrastra aquí el Excel del Anexo 1</strong><span class="help">Debe tener las hojas "Matriz indicadores", "Proyectos" y "Fuentes".</span><input type="file" id="anexoFile" accept=".xlsx,.xls"></label>'+
+      (pa?'<div class="note"><b>Listo para guardar:</b> '+pa.metas.length+' metas en '+Object.keys(pa.lineas).length+' líneas, '+pa.proyectos.length+' proyectos y '+pa.fuentes.length+' fuentes'+(pa.corte?' · corte '+esc(pa.corte):'')+'.<br>Al guardar se reemplazan las metas y las fuentes. Los proyectos se actualizan sin borrar sus árboles de problemas, contratos ni bitácoras. Los avances que hayas editado aquí se conservan.</div>'+
+        '<div class="row"><button type="button" class="b pri" data-act="saveAnexo"'+(db?'':' disabled')+'>Guardar en el banco</button><button type="button" class="b" data-act="dropAnexo">Descartar</button><span class="help" id="anexoProg"></span></div>':'')+
+      '<p class="note" id="anexoMsg" hidden></p>'+
+      (S.pdm?'<p class="help">Cargado: '+esc(S.pdm.archivo||'')+(S.pdm.cargadoEn?' · '+esc(new Date(S.pdm.cargadoEn).toLocaleString('es-CO')):'')+' · '+S.pdm.metas.length+' metas.</p>':'')+'</section>'+
+      '<section class="card"><h2>Proyectos desde XML</h2><p class="help">Sube un archivo XML con proyectos (por ejemplo, una exportación del banco de proyectos, SUIFP o de otro sistema). La página busca los elementos que se repiten y reconoce BPIN, nombre, sector, estado, costo, objetivo y problema. Si el XML es la MGA de un solo proyecto, la IA puede leerlo completo.</p>'+
+      '<label class="drop" id="xmlDrop"><strong>Subir XML de proyectos</strong><span class="help">.xml</span><input type="file" id="xmlFile" accept=".xml,text/xml,application/xml"></label>'+
+      (S.pendingXml?xmlPreview(S.pendingXml):'')+'<p class="note" id="xmlMsg" hidden></p></section>'+
+      '<section class="card"><h2>Plan de desarrollo en PDF</h2><p class="help">Si el municipio no tiene el Anexo en Excel, sube el PDF del plan (o solo la parte del Plan Indicativo). La IA extrae las líneas estratégicas, los programas y las metas de producto con su indicador, línea base y meta del cuatrienio. Después puedes completar la programación y los recursos cargando el Anexo en Excel.</p>'+
+      '<label class="drop" id="planDrop"><strong>Subir PDF del plan de desarrollo</strong><span class="help">Se procesa por partes; un plan largo puede tardar varios minutos.</span><input type="file" id="planFile" accept=".pdf"></label><p class="note" id="planMsg" hidden></p></section>'+
+      '<section class="card"><h2>Ejecución presupuestal · SAP u otro sistema financiero</h2><p class="help">Sube el reporte de ejecución de gastos de inversión exportado de SAP (u otro sistema de Hacienda) en Excel o CSV. La página reconoce las columnas de presupuesto definitivo, compromisos, obligaciones, pagos, fuente/fondo y proyecto (BPIN o elemento PEP) y suma por proyecto y por fuente.</p>'+
+      '<label class="drop" id="ejecDrop"><strong>Subir reporte de ejecución</strong><span class="help">.xlsx, .xls o .csv</span><input type="file" id="ejecFile" accept=".xlsx,.xls,.csv,.txt"></label>'+
+      (S.pendingEjec?ejecPreview(S.pendingEjec):'')+'<p class="note" id="ejecMsg" hidden></p>'+
+      (S.ejec?'<p class="help">Cargado: '+esc(S.ejec.archivo||'')+(S.ejec.corte?' · corte '+esc(S.ejec.corte):'')+' · '+S.ejec.filas+' filas, '+Object.keys(S.ejec.porProyecto||{}).length+' proyectos con BPIN.</p>':'')+'</section>'+
+      '<section class="card"><h2>Otros datos</h2><dl class="kv"><dt>Reporte PIIP mensual</dt><dd>Se carga en el módulo <button type="button" class="b sm" data-go="seguimiento">Seguimiento</button></dd><dt>MGA de un proyecto</dt><dd>Se carga en <button type="button" class="b sm" data-go="formulacion">Formulación IA</button></dd><dt>Contratos</dt><dd>Se registran en <button type="button" class="b sm" data-go="contratacion">Contratación</button> o desde la ficha de cada proyecto.</dd></dl></section>';
+  }
+
+  function xmlTree(text){
+    var doc=new DOMParser().parseFromString(String(text).replace(/^﻿/,''),'application/xml');
+    if(doc.getElementsByTagName('parsererror').length) throw new Error('El archivo no es un XML válido.');
+    var conv=function(el){ var o={tag:el.localName||el.nodeName,attrs:{},text:'',children:[]};
+      for(var i=0;i<el.attributes.length;i++) o.attrs[el.attributes[i].name]=el.attributes[i].value;
+      for(var n=el.firstChild;n;n=n.nextSibling){ if(n.nodeType===1) o.children.push(conv(n)); else if(n.nodeType===3||n.nodeType===4) o.text+=n.nodeValue; }
+      o.text=o.text.trim(); return o; };
+    return conv(doc.documentElement);
+  }
+  function loadXml(file){
+    var r=new FileReader();
+    r.onload=function(){ try{ var tree=xmlTree(r.result), res=CORE.parseProyectosXml(tree); res.archivo=file.name; res.texto=CORE.treeToText(tree,200000); S.pendingXml=res; render();
+      if(!res.registros.length) msg('xmlMsg','warn','No se encontraron proyectos con nombre o BPIN en el XML.'+(sample?' Si es la MGA de un solo proyecto, usa "Leer con IA".':''));
+    }catch(e){ msg('xmlMsg','bad',e.message||String(e)); } };
+    r.readAsText(file,'utf-8');
+  }
+  function xmlPreview(x){
+    var R=x.registros, nuevos=R.filter(function(r){return !(r.bpin&&S.proyectos[cleanId(r.bpin)])}).length;
+    return '<div class="note"><b>'+R.length+' proyecto(s)</b> en elementos «'+esc(x.tag)+'» · '+(R.length-nuevos)+' ya están en el banco (se actualizan) · '+nuevos+' nuevos.<br><span class="help">Campos encontrados: '+esc(x.campos.slice(0,30).join(', '))+'</span></div>'+
+      (R.length?'<div class="tbl"><table><thead><tr><th>BPIN</th><th>Nombre</th><th>Sector</th><th>Estado</th><th class="n">Costo</th></tr></thead><tbody>'+R.slice(0,12).map(function(r){return '<tr><td class="n" style="text-align:left">'+esc(r.bpin||'—')+'</td><td>'+esc(String(r.nombre).slice(0,120))+'</td><td>'+esc(r.sector)+'</td><td>'+esc(r.estado)+'</td><td class="n">'+(r.costo?fmt(r.costo):'—')+'</td></tr>'}).join('')+'</tbody></table></div>'+(R.length>12?'<p class="help">… y '+(R.length-12)+' más.</p>':''):'')+
+      '<div class="row">'+(R.length?'<button type="button" class="b pri" data-act="saveXml"'+(db?'':' disabled')+'>Guardar '+R.length+' proyecto(s)</button>':'')+(sample&&R.length<=1?'<button type="button" class="b" data-act="xmlAi">Leer con IA (MGA de un proyecto)</button>':'')+'<button type="button" class="b" data-act="dropXml">Descartar</button><span class="help" id="xmlProg"></span></div>';
+  }
+  async function saveXml(){
+    var x=S.pendingXml; if(!x) return; var prog=$('xmlProg');
+    for(var i=0;i<x.registros.length;i++){
+      var r=x.registros[i], id=r.bpin?cleanId(r.bpin):('x-'+slug(r.id||r.nombre)), old=S.proyectos[id];
+      if(prog) prog.textContent='Guardando '+(i+1)+' de '+x.registros.length+'…';
+      var d={origen:(old&&old.origen)||('XML ('+x.archivo+')'),actualizado:new Date().toISOString()};
+      if(r.bpin) d.bpin=r.bpin;
+      if(r.nombre&&(!old||!old.nombre||old.nombre==='Nuevo proyecto')) d.nombre=r.nombre;
+      if(r.sector&&(!old||!old.sector)) d.sector=r.sector;
+      if(r.responsable&&(!old||!old.responsable)) d.responsable=r.responsable;
+      if(r.costo) d.costoTotal=r.costo;
+      if(r.objetivo&&(!old||!old.objetivo)) d.objetivo=r.objetivo;
+      if(r.problema&&!(old&&old.arbol&&old.arbol.problema)) d.arbol={problema:r.problema,descripcion:'',causas:[],efectos:[]};
+      if(!old) d.estado=/viab/i.test(r.estado)?'Viabilizado':/aprob/i.test(r.estado)?'Aprobado':/ejecu/i.test(r.estado)?'En ejecución':/termin|cerrad/i.test(r.estado)?'Terminado':/formul|borrador/i.test(r.estado)?'En formulación':'Registrado';
+      await saveProj(id,d,!!old);
+    }
+    S.pendingXml=null; render(); toast(x.registros.length+' proyecto(s) cargados desde XML.');
+  }
+  function ejecPreview(ej){
+    var lab={bpin:'BPIN',pep:'Proyecto / PEP',fuente:'Fuente / fondo',rubro:'Rubro',pd:'Presupuesto definitivo',comp:'Compromisos',obl:'Obligaciones',pag:'Pagos'};
+    var inBank=Object.keys(ej.porProyecto).filter(function(b){return S.proyectos[cleanId(b)]}).length;
+    return '<div class="note"><b>Columnas reconocidas:</b> '+Object.keys(lab).map(function(k){return lab[k]+': '+(ej.cols[k]?'«'+esc(ej.cols[k])+'»':'<i>no encontrada</i>')}).join(' · ')+
+      '<br>'+ej.filas+' filas con valores · '+Object.keys(ej.porProyecto).length+' proyectos identificados por BPIN ('+inBank+' ya están en el banco) · '+ej.sinBpin+' filas sin BPIN · total definitivo '+short(ej.totales.pd)+', compromisos '+short(ej.totales.comp)+'.</div>'+
+      '<div class="row"><label class="f">Fecha de corte<input type="date" id="ejCorte"></label><button type="button" class="b pri" data-act="saveEjec"'+(db?'':' disabled')+'>Guardar ejecución</button><button type="button" class="b" data-act="dropEjec">Descartar</button></div>'+
+      (!ej.cols.bpin&&!Object.keys(ej.porProyecto).length?'<p class="note warn">No se encontró el BPIN en el reporte, así que solo se podrá ver la ejecución por fuente. Si tu reporte de SAP tiene el BPIN en otra columna, avísame cuál es.</p>':'');
+  }
+  function loadEjec(file){
+    var done=function(rows){ try{ var ej=CORE.parseEjecucion(rows); ej.archivo=file.name; S.pendingEjec=ej; render(); }catch(e){ msg('ejecMsg','bad',e.message); } };
+    if(/\.(csv|txt)$/i.test(file.name)){ var r=new FileReader(); r.onload=function(){ var t=String(r.result).replace(/^﻿/,''), first=t.split(/\r?\n/)[0]||'', sep=[';','\t',','].sort(function(a,b){return first.split(b).length-first.split(a).length})[0]; done(t.split(/\r?\n/).map(function(l){return l.split(sep).map(function(x){return x.replace(/^"|"$/g,'')})})); }; r.readAsText(file,'utf-8'); return; }
+    readWorkbook(file,function(sheets,wb){ var best=null,bestN=-1; wb.SheetNames.forEach(function(n){ var L=sheets[n].length; if(L>bestN){bestN=L;best=n;} }); done(sheets[best]); },'ejecMsg');
+  }
+  async function loadPlanPdf(file){
+    if(!sample){ msg('planMsg','bad','La IA no está disponible en esta vista. Usa el Anexo en Excel.'); return; }
+    msg('planMsg','','Leyendo el PDF…');
+    var text; try{ text=await pdfText(file); }catch(e){ msg('planMsg','bad','No se pudo leer el PDF: '+(e.message||e)); return; }
+    var pages=text.split(/(?=--- Página \d+ ---)/), chunks=[], cur='';
+    pages.forEach(function(p){ if((cur+p).length>90000&&cur){chunks.push(cur);cur='';} cur+=p; }); if(cur) chunks.push(cur);
+    var all={lineas:{},metas:[]};
+    for(var i=0;i<chunks.length;i++){
+      msg('planMsg','','La IA está leyendo la parte '+(i+1)+' de '+chunks.length+'…');
+      var prompt='Eres experto en planes de desarrollo territorial de Colombia. Del siguiente fragmento de un plan de desarrollo municipal, extrae SOLO las metas de producto del plan indicativo / parte estratégica que aparezcan en ESTE fragmento. Devuelve SOLO JSON: {"lineas":[{"codigo":"1","nombre":""}],"metas":[{"linea":"1","sector":"","programa":"","codPrograma":"","codProducto":"","meta":"","indicador":"","lineaBase":0,"metaCuatrienio":0,"responsable":"","p2024":0,"p2025":0,"p2026":0,"p2027":0}]}. Copia los textos tal cual; no inventes metas; usa 0 o "" si un dato no aparece. Si el fragmento no tiene metas, devuelve {"lineas":[],"metas":[]}.\n\nFRAGMENTO:\n'+chunks[i];
+      try{ var r=await sample.json(prompt,{modelTier:'default'}); (r.lineas||[]).forEach(function(l){ if(l&&l.codigo) all.lineas[String(l.codigo).replace(/\D/g,'')||l.codigo]=String(l.nombre||''); }); (r.metas||[]).forEach(function(m){ if(m&&m.meta) all.metas.push(m); }); }
+      catch(e){ if(e&&e.code==='not_granted'){ msg('planMsg','bad','No se dio permiso para usar la IA.'); return; } if(e&&e.code==='rate_limited'){ msg('planMsg','bad','La IA está ocupada; intenta en unos minutos.'); return; } }
+    }
+    if(!all.metas.length){ msg('planMsg','bad','No se encontraron metas de producto en el PDF.'); return; }
+    var N=CORE.num, metasP=all.metas.map(function(m,i){ var l=String(m.linea||'').replace(/\D/g,'')||'1'; if(!all.lineas[l]) all.lineas[l]='Línea '+l;
+      return {k:('m'+i+'_'+String(m.codProducto||'')).replace(/[^A-Za-z0-9_]/g,'_'),l:l,s:String(m.sector||''),pc:String(m.codPrograma||''),p:String(m.programa||''),c:String(m.codProducto||''),m:String(m.meta||''),i:String(m.indicador||''),r:String(m.responsable||''),b:[],lb:N(m.lineaBase),mc:N(m.metaCuatrienio),
+        p24:N(m.p2024),i24:0,p25:N(m.p2025),i25:0,p26:N(m.p2026),i26:0,a26:0,c26:0,o26:0,g26:0,p27:N(m.p2027),t:'',obs:'',pd26:0,ods:'',odsm:'',y24o:null,y25o:null,y26o:null}; });
+    S.pendingAnexo={metas:metasP,lineas:all.lineas,proyectos:[],fuentes:[],corte:'',titulo:(curMun()&&curMun().pdm)||('Plan de desarrollo '+munName()),odsNombres:{},archivo:file.name,origen:'PDF con IA'};
+    render(); msg('anexoMsg','warn','La IA extrajo '+metasP.length+' metas del PDF. Revísalas después de guardar; la programación y los recursos se completan con el Anexo en Excel.');
+  }
+
+  // ---------- render ----------
+  function render(){
+    renderNav(); renderMunBox();
+    var fn={inicio:vInicio,formulacion:vFormulacion,proyectos:vProyectos,plan:vPlan,fuentes:vFuentes,seguimiento:vSeguimiento,contratacion:vContratacion,informes:vInformes,cargar:vCargar,municipios:vMunicipios}[S.route]||vInicio;
+    var body;
+    if(!S.munsLoaded) body='<div class="empty"><b>Cargando…</b></div>';
+    else if(!S.mun) body=vMunicipios();
+    else body=fn();
+    view.innerHTML=(dbNote?'<p class="note warn">'+esc(dbNote)+'</p>':'')+(S.busy?'<p class="note">'+esc(S.busy)+'</p>':'')+body;
+    bindDrops();
+  }
+  var dbNote='';
+
+  function bindDrops(){
+    [['anexoDrop','anexoFile',loadAnexo],['piipDrop','piipFile',loadPiip],['mgaDrop','mgaFile',loadMga],['ejecDrop','ejecFile',loadEjec],['planDrop','planFile',loadPlanPdf],['xmlDrop','xmlFile',loadXml]].forEach(function(x){
+      var d=$(x[0]), f=$(x[1]); if(!d||!f) return;
+      f.addEventListener('change',function(){ if(f.files[0]) x[2](f.files[0]); f.value=''; });
+      ['dragenter','dragover'].forEach(function(ev){d.addEventListener(ev,function(e){e.preventDefault();d.classList.add('over')})});
+      ['dragleave','drop'].forEach(function(ev){d.addEventListener(ev,function(e){e.preventDefault();d.classList.remove('over')})});
+      d.addEventListener('drop',function(e){ if(e.dataTransfer.files[0]) x[2](e.dataTransfer.files[0]); });
+    });
+  }
+  function msg(id,kind,text){var el=$(id);if(!el)return toast(text);el.hidden=!text;el.className='note '+(kind||'');el.textContent=text||''}
+
+  function readWorkbook(file,cb,errId){
+    if(typeof XLSX==='undefined'){ msg(errId,'bad','No se pudo cargar el lector de Excel. Revisa tu conexión y recarga la página.'); return; }
+    var r=new FileReader();
+    r.onload=function(){ try{ var wb=XLSX.read(new Uint8Array(r.result),{type:'array'}), sheets={}; wb.SheetNames.forEach(function(n){sheets[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})}); cb(sheets,wb); }catch(e){ msg(errId,'bad',e.message||String(e)); } };
+    r.readAsArrayBuffer(file);
+  }
+  function loadAnexo(file){ readWorkbook(file,function(sheets){ try{ var a=CORE.parseAnexo(sheets); a.archivo=file.name; S.pendingAnexo=a; render(); msg('anexoMsg','ok','Archivo leído. Revisa el resumen y pulsa "Guardar en el banco".'); }catch(e){ msg('anexoMsg','bad',e.message); } },'anexoMsg'); }
+  function loadPiip(file){ readWorkbook(file,function(sheets,wb){ try{ var r=CORE.readPiip(sheets[wb.SheetNames[0]]); r.archivo=file.name; S.pendingPiip=r; render();
+    var w=[]; if(r.extra) w.push('El archivo traía más de un periodo; se tomó '+pName(r.period)+'.');
+    var dane=curMun()&&curMun().dane; if(dane&&r.entidad&&r.entidad!==dane) w.push('Atención: el reporte es de la entidad '+r.entidad+' y el municipio activo tiene código DANE '+dane+'. Verifica que estés en el municipio correcto antes de guardar.');
+    if(w.length) msg('piipMsg','warn',w.join(' ')); }catch(e){ msg('piipMsg','bad',e.message); } },'piipMsg'); }
+
+  // ---------- MGA (PDF) con IA ----------
+  function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('No se pudo cargar '+src))};document.head.appendChild(s)})}
+  async function pdfText(file){
+    if(!window.pdfjsLib){ await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'); await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); }
+    var buf=await file.arrayBuffer(), doc=await window.pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise, out=[];
+    for(var i=1;i<=doc.numPages;i++){ var pg=await doc.getPage(i), tc=await pg.getTextContent(), line='', lastY=null, txt='';
+      tc.items.forEach(function(it){ var y=it.transform[5]; if(lastY!=null&&Math.abs(y-lastY)>2){ txt+=line+'\n'; line=''; } line+=(line&&!/\s$/.test(line)?' ':'')+it.str; lastY=y; });
+      txt+=line; out.push('--- Página '+i+' ---\n'+txt); }
+    return out.join('\n');
+  }
+  async function loadMga(file){
+    var isX=/\.(xlsx|xls|csv)$/i.test(file.name), isXml=/\.xml$/i.test(file.name), text;
+    msg('mgaMsg','',isXml?'Leyendo el XML…':isX?'Leyendo el Excel…':'Leyendo el PDF…');
+    if(isXml){
+      try{ text=CORE.treeToText(xmlTree(await file.text()),200000); }catch(e){ msg('mgaMsg','bad',e.message||String(e)); return; }
+    } else if(isX){
+      if(typeof XLSX==='undefined'){ msg('mgaMsg','bad','No se pudo cargar el lector de Excel.'); return; }
+      try{ var wbm=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'}), shm={}; wbm.SheetNames.forEach(function(n){shm[n]=XLSX.utils.sheet_to_json(wbm.Sheets[n],{header:1,raw:false,defval:''})}); text=CORE.sheetsToText(shm,200000); }
+      catch(e){ msg('mgaMsg','bad','No se pudo leer el Excel: '+(e.message||e)); return; }
+    } else {
+      try{ text=await pdfText(file); }catch(e){ msg('mgaMsg','bad','No se pudo leer el PDF: '+(e.message||e)); return; }
+      if(!text.replace(/---.*---/g,'').trim()){ msg('mgaMsg','bad','El PDF no tiene texto seleccionable (parece escaneado).'); return; }
+    }
+    return mgaFromText(text,file.name);
+  }
+  async function mgaFromText(text,fname){
+    var file={name:fname};
+    if(!sample){ msg('mgaMsg','bad','La IA no está disponible en esta vista, así que no se puede leer la MGA automáticamente. Crea el proyecto con "Nuevo proyecto" y copia el árbol de problemas a mano.'); return; }
+    msg('mgaMsg','','La IA está leyendo la MGA (puede tardar un minuto)…');
+    var limit=200000; if(text.length>limit) text=text.slice(0,limit);
+    var prompt='Eres analista de proyectos de inversión pública en Colombia (metodología MGA del DNP). A continuación está el texto extraído de un documento MGA. Devuelve SOLO un objeto JSON con esta forma exacta, en español, copiando los textos del documento sin inventar nada (usa "" o [] si no aparece):\n'+
+      '{"nombre":"","bpin":"","identificador":"","sector":"","problema":"","descripcion":"","causas":[{"t":"causa directa","ind":["causa indirecta"]}],"efectos":[{"t":"efecto directo","ind":["efecto indirecto"]}],"objetivo":"","poblacionAfectada":"","poblacionObjetivo":"","costoTotal":0,"productos":[{"nombre":"","unidad":"","meta":0,"costo":0}]}\n'+
+      'Relaciona cada causa indirecta con su causa directa por la numeración (1.1 va con 1). En "descripcion" resume en máximo 600 caracteres la situación existente. Montos como números sin separadores.\n\nTEXTO DE LA MGA:\n'+text;
+    try{
+      var r=await sample.json(prompt,{modelTier:'default'});
+      if(!r||typeof r!=='object') throw {message:'Respuesta vacía'};
+      var bp=String(r.bpin||'').replace(/\D/g,''), id=bp?cleanId(bp):('f-'+Date.now().toString(36));
+      var old=S.proyectos[id]||{};
+      var doc={nombre:String(r.nombre||file.name),bpin:bp,sector:String(r.sector||''),estado:old.estado||(bp?'Registrado':'En formulación'),origen:'MGA ('+file.name+(r.identificador?', id '+r.identificador:'')+')',
+        arbol:cleanTree({problema:r.problema,descripcion:r.descripcion,causas:Array.isArray(r.causas)?r.causas:[],efectos:Array.isArray(r.efectos)?r.efectos:[]}),
+        objetivo:String(r.objetivo||''),pobAfectada:String(r.poblacionAfectada||''),pobObjetivo:String(r.poblacionObjetivo||''),costoTotal:CORE.num(r.costoTotal),
+        productos:(Array.isArray(r.productos)?r.productos:[]).slice(0,40).map(function(x){return {nombre:String(x.nombre||''),unidad:String(x.unidad||''),meta:CORE.num(x.meta),costo:CORE.num(x.costo)}}),actualizado:new Date().toISOString()};
+      await saveProj(id,doc,!!S.proyectos[id]);
+      S.projId=id; S.projTab='problema'; S.route='proyectos'; render(); toast('MGA importada. Revisa el árbol de problemas.');
+    }catch(e){ msg('mgaMsg','bad',e&&e.code==='not_granted'?'No se dio permiso para usar la IA en esta página.':e&&e.code==='rate_limited'?'La IA está ocupada; intenta de nuevo en unos minutos.':'No se pudo interpretar la MGA: '+(e&&e.message||e)); }
+  }
+  async function aiTree(p){
+    readTreeIfEditing();
+    var base=S.draftTree&&S.draftTree.id===p._id?S.draftTree.t:(p.arbol||blankTree());
+    msg('aiMsg','','La IA está preparando una propuesta…');
+    var MS=p.bpin?metasDe(p.bpin).map(function(m){return m.m}).slice(0,6):[];
+    var prompt='Eres formulador de proyectos de inversión pública municipal en Colombia con la metodología MGA (árbol de problemas). Municipio: '+munName()+(curMun()&&curMun().departamento?', '+curMun().departamento:'')+'.\nProyecto: '+(p.nombre||'')+'\nSector: '+((p.banco&&p.banco.sec)||p.sector||'')+'\nProblema central propuesto: '+(base.problema||'(no definido: propón uno, redactado como situación negativa)')+'\n'+(MS.length?'Metas del plan de desarrollo que atiende: '+MS.join('; ')+'\n':'')+
+      'Devuelve SOLO JSON: {"problema":"","causas":[{"t":"causa directa","ind":["causa indirecta","causa indirecta"]}],"efectos":[{"t":"efecto directo","ind":["efecto indirecto"]}]} con 3 causas directas y 3 efectos directos, cada uno con 1 o 2 indirectos. Redacta en español claro, en forma de situación negativa, sin cifras inventadas.';
+    try{
+      var r=await sample.json(prompt,{modelTier:'default'});
+      var t=cleanTree({problema:r.problema||base.problema,descripcion:base.descripcion,causas:r.causas||[],efectos:r.efectos||[]});
+      t.causas.forEach(function(c){if(!c.ind.length)c.ind=['']}); t.efectos.forEach(function(c){if(!c.ind.length)c.ind=['']});
+      S.draftTree={id:p._id,t:t}; render(); msg('aiMsg','warn','Propuesta de la IA. Revísala y ajústala antes de guardar.');
+    }catch(e){ msg('aiMsg','bad',e&&e.code==='not_granted'?'No se dio permiso para usar la IA.':'La IA no pudo responder ahora. Intenta de nuevo.'); }
+  }
+  function readTreeIfEditing(){ if(S.draftTree&&document.getElementById('tProb')) readTreeDom(); }
+
+  // ---------- guardar ----------
+  async function saveProj(id,data,exists){
+    S.proyectos[id]=Object.assign({},S.proyectos[id]||{},data,{_id:id});
+    if(!db){ toast('Guardado solo en esta vista: el almacenamiento no está disponible.'); return; }
+    var body={}; Object.keys(data).forEach(function(k){if(k!=='_id')body[k]=data[k]});
+    if(exists) await db.doc(P('proyectos/'+id)).update(body); else await db.doc(P('proyectos/'+id)).set(body);
+  }
+  async function saveAnexo(){
+    var a=S.pendingAnexo; if(!a||!db) return;
+    var prog=$('anexoProg'); var step=function(t){if(prog)prog.textContent=t};
+    try{
+      step('Guardando metas…');
+      var pdmDoc={titulo:a.titulo,corte:a.corte,archivo:a.archivo,cargadoEn:new Date().toISOString(),lineas:a.lineas,metas:a.metas,odsNombres:a.odsNombres||{},origen:a.origen||'Anexo 1 (Excel)'};
+      await db.doc(P('pdm/matriz')).set(pdmDoc);
+      if(a.fuentes.length){ step('Guardando fuentes…'); await db.doc(P('fuentes/actual')).set({archivo:a.archivo,cargadoEn:new Date().toISOString(),filas:a.fuentes}); }
+      for(var i=0;i<a.proyectos.length;i++){
+        var p=a.proyectos[i], id=cleanId(p.bpin), ex=!!S.proyectos[id]; step('Proyectos '+(i+1)+' de '+a.proyectos.length+'…');
+        var data={bpin:p.bpin,banco:p};
+        if(!ex){ data.nombre=p.n; data.estado=/aprob/i.test(p.est)?'Aprobado':(p.est||'Registrado'); data.origen='Matriz PDM'; }
+        await saveProj(id,data,ex);
+      }
+      S.pdm=pdmDoc; if(a.fuentes.length) S.fuentes={filas:a.fuentes}; S.pendingAnexo=null; render(); toast('Anexo guardado en el banco.');
+    }catch(e){ msg('anexoMsg','bad',e&&e.code==='invalid_argument'?'No se pudo guardar: el archivo es muy grande o no tienes permiso de escritura.':e&&e.code==='quota_exceeded'?'Se llenó el espacio de la página.':'No se pudo guardar. Intenta de nuevo.'); step(''); }
+  }
+
+  // ---------- eventos ----------
+  view.addEventListener('click',async function(e){
+    var t=e.target.closest('[data-go],[data-act],[data-proj],[data-ptab],[data-chip],[data-pchip],[data-meta],[data-linea],[data-odsf],[data-rep]'); if(!t) return;
+    if(t.hasAttribute('data-odsf')){ S.f.ods=t.getAttribute('data-odsf'); return render(); }
+    if(t.hasAttribute('data-go')) return go(t.getAttribute('data-go'));
+    if(t.hasAttribute('data-proj')){ S.projId=t.getAttribute('data-proj'); S.projTab=t.getAttribute('data-tab')||'resumen'; S.draftTree=null; S.f.editCont=null; S.route='proyectos'; renderNav(); render(); window.scrollTo(0,0); return; }
+    if(t.hasAttribute('data-ptab')){ readTreeIfEditing(); S.projTab=t.getAttribute('data-ptab'); S.f.editCont=null; return render(); }
+    if(t.hasAttribute('data-chip')){ S.f.chip=t.getAttribute('data-chip'); return render(); }
+    if(t.hasAttribute('data-pchip')){ S.f.pchip=t.getAttribute('data-pchip'); return render(); }
+    if(t.hasAttribute('data-meta')){ var k=t.getAttribute('data-meta'); S.f.openMeta=S.f.openMeta===k?null:k; return render(); }
+    if(t.hasAttribute('data-linea')){ S.f.linea=t.getAttribute('data-linea'); return render(); }
+    if(t.hasAttribute('data-rep')) return report(t.getAttribute('data-rep'),t);
+    var act=t.getAttribute('data-act'), p=S.projId&&S.proyectos[S.projId];
+    try{
+    switch(act){
+      case 'back': S.projId=null; S.draftTree=null; return render();
+      case 'newProj': { var id='f-'+Date.now().toString(36); await saveProj(id,{nombre:'Nuevo proyecto',estado:'En formulación',origen:'Manual',actualizado:new Date().toISOString()},false); S.projId=id; S.projTab='resumen'; S.route='proyectos'; render(); toast('Proyecto creado. Completa sus datos.'); return; }
+      case 'saveBasic': {
+        var nb=$('bBpin').value.replace(/\D/g,''), data={nombre:$('bNombre').value.trim(),bpin:nb||p.bpin||'',sector:$('bSector').value.trim(),linea:$('bLinea').value,responsable:$('bResp').value.trim(),territorio:$('bTerr').value,costoTotal:CORE.num($('bCosto').value),objetivo:$('bObj').value.trim(),pobAfectada:$('bPobA').value.trim(),pobObjetivo:$('bPobO').value.trim(),actualizado:new Date().toISOString()};
+        await saveProj(p._id,data,true); render(); toast('Datos guardados.'); return; }
+      case 'askDelProj': $('delProjBox').innerHTML='<span class="help">Se borra la ficha y su árbol. Los contratos quedan sin proyecto.</span> <button type="button" class="b sm danger" data-act="delProj">Sí, eliminar</button>'; return;
+      case 'delProj': { var id2=p._id; delete S.proyectos[id2]; if(db) await db.doc(P('proyectos/'+id2)).delete(); S.projId=null; render(); toast('Proyecto eliminado.'); return; }
+      case 'editTree': S.draftTree={id:p._id,t:JSON.parse(JSON.stringify(p.arbol&&p.arbol.problema?p.arbol:blankTree()))}; S.draftTree.t.causas.forEach(function(c){if(!c.ind.length)c.ind=['']}); S.draftTree.t.efectos.forEach(function(c){if(!c.ind.length)c.ind=['']}); if(!S.draftTree.t.causas.length)S.draftTree.t.causas=[{t:'',ind:['']}]; if(!S.draftTree.t.efectos.length)S.draftTree.t.efectos=[{t:'',ind:['']}]; return render();
+      case 'cancelTree': S.draftTree=null; return render();
+      case 'addItem': readTreeDom(); S.draftTree.t[t.getAttribute('data-kind')].push({t:'',ind:['']}); return render();
+      case 'delItem': readTreeDom(); S.draftTree.t[t.getAttribute('data-kind')].splice(+t.getAttribute('data-i'),1); return render();
+      case 'addSub': readTreeDom(); S.draftTree.t[t.getAttribute('data-kind')][+t.getAttribute('data-i')].ind.push(''); return render();
+      case 'delSub': readTreeDom(); S.draftTree.t[t.getAttribute('data-kind')][+t.getAttribute('data-i')].ind.splice(+t.getAttribute('data-j'),1); return render();
+      case 'saveTree': { readTreeDom(); var tr=cleanTree(S.draftTree.t); if(!tr.problema){ msg('aiMsg','bad','Escribe el problema central antes de guardar.'); return; } await saveProj(p._id,{arbol:tr,actualizado:new Date().toISOString()},true); S.draftTree=null; render(); toast('Árbol de problemas guardado.'); return; }
+      case 'aiTree': return aiTree(p);
+      case 'saveBitacora': await saveProj(p._id,{bitacora:$('pBitacora').value,actualizado:new Date().toISOString()},true); toast('Bitácora guardada.'); return;
+      case 'saveMeta': {
+        var k2=t.getAttribute('data-k'), ed={a26:CORE.num($('eA26').value),c26:CORE.num($('eC26').value),o26:CORE.num($('eO26').value),g26:CORE.num($('eG26').value),t:$('eT').value,obs:$('eObs').value.trim(),en:new Date().toISOString()};
+        S.edits[k2]=ed; if(db){ var patch={}; patch[k2]=ed; var ref=db.doc(P('pdm/ediciones')), sn=await ref.get(); if(sn.exists) await ref.update(patch); else await ref.set(patch); }
+        S.f.openMeta=null; render(); toast('Meta actualizada.'); return; }
+      case 'closeMeta': S.f.openMeta=null; return render();
+      case 'saveCont': {
+        var proy=$('cProy').value; if(!proy){ $('contMsg').textContent='Selecciona el proyecto.'; return; }
+        var c={proy:proy,numero:$('cNum').value.trim(),modalidad:$('cMod').value,estado:$('cEst').value,objeto:$('cObj').value.trim(),contratista:$('cCon').value.trim(),nit:$('cNit').value.trim(),valor:CORE.num($('cVal').value),pagado:CORE.num($('cPag').value),inicio:$('cIni').value,plazo:$('cPlazo').value,avance:$('cAv').value,supervisor:$('cSup').value.trim(),fuente:$('cFte').value.trim(),secop:$('cSecop').value.trim(),actualizado:new Date().toISOString()};
+        if(!c.objeto&&!c.numero){ $('contMsg').textContent='Escribe al menos el número o el objeto del contrato.'; return; }
+        if(c.secop&&!/^https:\/\//.test(c.secop)){ $('contMsg').textContent='El enlace SECOP debe empezar por https://'; return; }
+        var cid=S.f.editCont||('c'+Date.now().toString(36)); S.contratos[cid]=c;
+        if(db) await db.doc(P('contratos/'+cid)).set(c);
+        S.f.editCont=null; render(); toast('Contrato guardado.'); return; }
+      case 'editCont': S.f.editCont=t.getAttribute('data-id'); render(); window.scrollTo(0,0); return;
+      case 'cancelCont': S.f.editCont=null; return render();
+      case 'delCont': { var did=t.getAttribute('data-id'); if(S.f.delCont!==did){ S.f.delCont=did; return render(); } delete S.contratos[did]; S.f.delCont=null; if(db) await db.doc(P('contratos/'+did)).delete(); render(); toast('Contrato eliminado.'); return; }
+      case 'saveMun': {
+        var nom=$('mNom').value.trim(); if(!nom){ $('munMsg').textContent='Escribe el nombre del municipio.'; return; }
+        var mid=S.f.editMun||slug(nom); if(!S.f.editMun&&S.muns[mid]) mid=mid+'-'+Date.now().toString(36).slice(-4);
+        var md={nombre:nom,departamento:$('mDep').value.trim(),dane:$('mDane').value.replace(/\D/g,''),pdm:$('mPdm').value.trim(),territorios:$('mTerr').value.split(/\n/).map(function(x){return x.trim()}).filter(Boolean)};
+        var isNew=!S.f.editMun; await saveMun(mid,md); S.f.editMun=null;
+        if(isNew){ S.route='cargar'; switchMun(mid); toast(nom+' creado. Ahora carga su plan de desarrollo.'); } else { render(); toast('Municipio actualizado.'); }
+        return; }
+      case 'editMun': S.f.editMun=t.getAttribute('data-id'); return render();
+      case 'cancelMun': S.f.editMun=null; return render();
+      case 'useMun': S.route='inicio'; return switchMun(t.getAttribute('data-id'));
+      case 'saveEjec': {
+        var ej=S.pendingEjec; if(!ej||!db) return;
+        var bodyE={archivo:ej.archivo,cargadoEn:new Date().toISOString(),corte:$('ejCorte')?$('ejCorte').value:'',cols:ej.cols,porProyecto:ej.porProyecto,porFuente:ej.porFuente,filas:ej.filas,sinBpin:ej.sinBpin,totales:ej.totales};
+        await db.doc(P('ejecucion/actual')).set(bodyE); S.ejec=bodyE; S.pendingEjec=null; render(); toast('Ejecución presupuestal guardada.'); return; }
+      case 'dropEjec': S.pendingEjec=null; return render();
+      case 'saveXml': return saveXml();
+      case 'dropXml': S.pendingXml=null; return render();
+      case 'xmlAi': { var px=S.pendingXml; S.pendingXml=null; S.route='formulacion'; render(); return mgaFromText(px.texto,px.archivo); }
+      case 'saveAnexo': return saveAnexo();
+      case 'dropAnexo': S.pendingAnexo=null; return render();
+      case 'savePiip': {
+        var pr=S.pendingPiip; if(!pr||!db) return;
+        var catRef=db.doc(P('piip/catalogo')), sn2=await catRef.get(); if(sn2.exists) await catRef.update(pr.cat); else await catRef.set(pr.cat);
+        var body={periodo:pr.period,archivo:pr.archivo,corte:pr.corte,cargadoEn:new Date().toISOString(),act:pr.act,ind:pr.ind};
+        await db.doc(P('periodos/'+pr.period)).set(body);
+        ['proyectos','productos','actividades'].forEach(function(k){S.cat[k]=Object.assign({},S.cat[k]||{},pr.cat[k])}); S.periods[pr.period]=body; S.pendingPiip=null; render(); toast(pName(pr.period)+' guardado.'); return; }
+      case 'dropPiip': S.pendingPiip=null; return render();
+    }
+    }catch(err){ toast(err&&err.code==='invalid_argument'?'No se pudo guardar: revisa tu permiso de escritura en esta página.':'No se pudo guardar. Intenta de nuevo.'); }
+  });
+  view.addEventListener('change',async function(e){
+    var t=e.target;
+    if(t.id==='fLinea'){S.f.linea=t.value;return render();}
+    if(t.id==='fOds'){S.f.ods=t.value;return render();}
+    if(t.id==='fPl'){S.f.pl=t.value;return render();}
+    if(t.id==='fCest'){S.f.cest=t.value;return render();}
+    if(t.id==='pEstado'&&S.projId){ try{ await saveProj(S.projId,{estado:t.value,actualizado:new Date().toISOString()},true); renderNav(); toast('Estado actualizado.'); }catch(err){ toast('No se pudo guardar el estado.'); } }
+  });
+  var qTimer=null;
+  view.addEventListener('input',function(e){
+    var t=e.target, map={fQ:'q',fPq:'pq',fCq:'cq'}; if(!map[t.id]) return;
+    S.f[map[t.id]]=t.value; clearTimeout(qTimer);
+    qTimer=setTimeout(function(){ var id=t.id, pos=t.selectionStart; render(); var el=$(id); if(el){el.focus(); try{el.setSelectionRange(pos,pos)}catch(x){}} },220);
+  });
+
+  // ---------- arranque ----------
+  var r0=location.hash.slice(1); if(MODS.some(function(m){return m[0]===r0})) S.route=r0;
+  render();
+  (async function(){
+    var use=window.claude&&window.claude.use?window.claude.use.bind(window.claude):null;
+    if(!use){ dbNote='Estás viendo el archivo fuera de Claude: puedes cargar y revisar datos, pero no se guardan ni está la IA.'; S.muns={local:{nombre:'Municipio (sin guardar)',territorios:[]}}; S.mun='local'; S.munsLoaded=true; render(); return; }
+    use('sample').then(function(s){sample=s;render()}).catch(function(){});
+    use('downloads').then(function(d){downloads=d;if(S.route==='informes')render()}).catch(function(){});
+    try{ db=await use('db'); }catch(e){ db=null; }
+    if(!db){ dbNote='El almacenamiento no está disponible en esta vista: los cambios no se guardarán.'; S.muns={local:{nombre:'Municipio (sin guardar)',territorios:[]}}; S.mun='local'; S.munsLoaded=true; render(); return; }
+    var timer=setTimeout(function(){ dbNote='Todavía no se pudo leer lo guardado. Espera unos segundos.'; render(); },10000);
+    db.doc('config/municipios').onSnapshot(function(s){
+      clearTimeout(timer); if(/Todavía/.test(dbNote)) dbNote='';
+      S.muns=s.exists&&s.data().lista?Object.assign({},s.data().lista):{}; S.munsLoaded=true;
+      var want=S.mun; if(!want){ try{want=localStorage.getItem('bp-mun')}catch(e){} }
+      if(!want||!S.muns[want]) want=Object.keys(S.muns).sort(function(a,b){return String(S.muns[a].nombre).localeCompare(String(S.muns[b].nombre))})[0]||null;
+      if(want!==S.mun) switchMun(want); else render();
+    },function(err){ clearTimeout(timer); dbNote=err&&err.code==='revoked'?'El acceso a los datos terminó en esta vista.':'No se pudo leer la lista de municipios.'; render(); });
+  })();
+
+  // ---------- municipios ----------
+  var unsubs=[];
+  function resetData(){ S.pdm=null;S.edits={};S.fuentes=null;S.proyectos={};S.contratos={};S.cat={proyectos:{},productos:{},actividades:{}};S.periods={};S.ejec=null;S.pendingAnexo=null;S.pendingPiip=null;S.pendingEjec=null;S.pendingXml=null;S.projId=null;S.draftTree=null;_piipCache={key:null,val:{}}; }
+  function switchMun(id){
+    unsubs.forEach(function(u){try{u()}catch(e){}}); unsubs=[]; resetData(); S.mun=id;
+    try{ if(id) localStorage.setItem('bp-mun',id); }catch(e){}
+    render(); if(!id||!db) return;
+    var rr=null; var soon=function(){ if(rr) return; rr=setTimeout(function(){rr=null; if(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&view.contains(document.activeElement)){ renderNav(); return; } render(); },60); };
+    var errNote=function(err){ dbNote=err&&err.code==='revoked'?'El acceso a los datos terminó en esta vista.':'No se pudieron leer algunos datos guardados.'; render(); };
+    var doc=function(path,fn){unsubs.push(db.doc(P(path)).onSnapshot(function(s){if(S.mun!==id)return;fn(s);soon();},errNote))};
+    var col=function(path,fn){unsubs.push(db.collection(P(path)).onSnapshot(function(s){if(S.mun!==id)return;fn(s);soon();},errNote))};
+    doc('pdm/matriz',function(s){S.pdm=s.exists?s.data():null});
+    doc('pdm/ediciones',function(s){S.edits=s.exists?Object.assign({},s.data()):{}});
+    doc('fuentes/actual',function(s){S.fuentes=s.exists?s.data():null});
+    doc('ejecucion/actual',function(s){S.ejec=s.exists?s.data():null});
+    doc('piip/catalogo',function(s){S.cat=s.exists?s.data():{proyectos:{},productos:{},actividades:{}}});
+    col('periodos',function(snap){var o={};snap.docs.forEach(function(d){o[d.id]=d.data()});S.periods=o});
+    col('proyectos',function(snap){var o={};snap.docs.forEach(function(d){o[d.id]=Object.assign({},d.data(),{_id:d.id})});S.proyectos=o});
+    col('contratos',function(snap){var o={};snap.docs.forEach(function(d){o[d.id]=Object.assign({},d.data())});S.contratos=o});
+  }
+  function slug(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||('mun-'+Date.now().toString(36))}
+  async function saveMun(id,data){
+    S.muns[id]=data;
+    if(!db){ render(); return; }
+    var ref=db.doc('config/municipios'), sn=await ref.get(), patch={lista:{}}; patch.lista[id]=data;
+    if(sn.exists) await ref.update(patch); else await ref.set(patch);
+  }
+  function renderMunBox(){
+    var box=$('munBox'); if(!box) return;
+    var ids=Object.keys(S.muns).sort(function(a,b){return String(S.muns[a].nombre).localeCompare(String(S.muns[b].nombre))});
+    box.innerHTML=ids.length?'<label for="munSel">Municipio</label><select id="munSel">'+ids.map(function(id){return '<option value="'+esc(id)+'"'+(id===S.mun?' selected':'')+'>'+esc(S.muns[id].nombre)+(S.muns[id].departamento?' ('+esc(S.muns[id].departamento)+')':'')+'</option>'}).join('')+'<option value="__new">+ Agregar municipio…</option></select>':'';
+    $('brandSub').textContent=curMun()?curMun().nombre+(curMun().departamento?' · '+curMun().departamento:''):'Inversión pública municipal';
+  }
+  document.addEventListener('change',function(e){ if(e.target.id!=='munSel') return; var v=e.target.value; if(v==='__new'){ e.target.value=S.mun||''; S.route='municipios'; render(); return; } switchMun(v); });
+  function vMunicipios(){
+    var ids=Object.keys(S.muns).filter(function(k){return k!=='local'}), ed=S.f.editMun?S.muns[S.f.editMun]||{}:{};
+    var first=!ids.length;
+    return head('Configuración','Municipios',first?'Crea el primer municipio para empezar. Cada municipio tiene su propio plan de desarrollo, proyectos, seguimiento y contratos.':'Cada municipio guarda sus datos por separado. Cambia de municipio con el selector de la barra lateral.')+
+      '<section class="card"><h2>'+(S.f.editMun?'Editar municipio':'Agregar municipio')+'</h2><div class="form">'+
+      '<label class="f">Nombre del municipio<input type="text" id="mNom" value="'+esc(ed.nombre||'')+'" placeholder="Ej.: Guacarí"></label>'+
+      '<label class="f">Departamento<input type="text" id="mDep" value="'+esc(ed.departamento||'')+'" placeholder="Ej.: Valle del Cauca"></label>'+
+      '<label class="f">Código DANE<input type="text" id="mDane" value="'+esc(ed.dane||'')+'" placeholder="Ej.: 76318" inputmode="numeric"></label>'+
+      '<label class="f">Plan de desarrollo (nombre y periodo)<input type="text" id="mPdm" value="'+esc(ed.pdm||'')+'" placeholder="Ej.: Juntos Construimos Futuro 2024-2027"></label>'+
+      '<label class="f full">Territorios: cabecera, corregimientos o veredas (uno por línea)<textarea id="mTerr" rows="5" placeholder="Cabecera municipal&#10;Corregimiento 1&#10;Cobertura municipal">'+esc((ed.territorios||[]).join('\n'))+'</textarea></label>'+
+      '</div><div class="row"><button type="button" class="b pri" data-act="saveMun">'+(S.f.editMun?'Guardar cambios':'Crear municipio')+'</button>'+(S.f.editMun?'<button type="button" class="b" data-act="cancelMun">Cancelar</button>':'')+'<span class="help" id="munMsg"></span></div></section>'+
+      (ids.length?'<section class="card"><h2>Municipios registrados ('+ids.length+')</h2><div class="tbl"><table><thead><tr><th>Municipio</th><th>Departamento</th><th>DANE</th><th>Plan de desarrollo</th><th class="n">Territorios</th><th></th></tr></thead><tbody>'+
+        ids.map(function(id){var m=S.muns[id];return '<tr><td><b>'+esc(m.nombre)+'</b>'+(id===S.mun?' <span class="pill info">Activo</span>':'')+'</td><td>'+esc(m.departamento||'')+'</td><td>'+esc(m.dane||'')+'</td><td>'+esc(m.pdm||'')+'</td><td class="n">'+((m.territorios||[]).length)+'</td><td class="row">'+(id!==S.mun?'<button type="button" class="b sm" data-act="useMun" data-id="'+esc(id)+'">Abrir</button>':'')+'<button type="button" class="b sm" data-act="editMun" data-id="'+esc(id)+'">Editar</button></td></tr>'}).join('')+'</tbody></table></div></section>':'');
+  }
+})();
+</script>

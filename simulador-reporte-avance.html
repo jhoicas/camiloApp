@@ -1,0 +1,485 @@
+<title>Simulador Reporte de Avance</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: simulador de una pantalla; barra de pestañas con estado, panel activo, panel de validación al final */
+:root{
+  --bg:#eef1f6; --surface:#ffffff; --sunk:#f4f6fb; --ink:#1b2340; --muted:#5d6584; --line:#d6dbe8;
+  --brand:#2b3a8c; --brand-soft:#e3e7f7;
+  --acum:#1d5fa8; --acum-soft:#dfeafa; --mes:#2f7d4f; --mes-soft:#dcf0e3;
+  --ok:#2f7d4f; --bad:#b4322d; --bad-soft:#fbe4e2; --hi:#b7791f; --hi-soft:#fbefd9;
+  --f-display:"Archivo",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10142a; --surface:#181e38; --sunk:#131831; --ink:#e7eaf6; --muted:#a2a9c6; --line:#2a3256;
+  --brand:#9fb0ff; --brand-soft:#232c55; --acum:#7fb4f2; --acum-soft:#16294a; --mes:#77d39c; --mes-soft:#143323;
+  --ok:#77d39c; --bad:#ff8a80; --bad-soft:#3a1d1f; --hi:#f1bd63; --hi-soft:#372a12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10142a; --surface:#181e38; --sunk:#131831; --ink:#e7eaf6; --muted:#a2a9c6; --line:#2a3256;
+  --brand:#9fb0ff; --brand-soft:#232c55; --acum:#7fb4f2; --acum-soft:#16294a; --mes:#77d39c; --mes-soft:#143323;
+  --ok:#77d39c; --bad:#ff8a80; --bad-soft:#3a1d1f; --hi:#f1bd63; --hi-soft:#372a12; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15.5px;line-height:1.55}
+.in{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.notice{background:var(--hi-soft);color:var(--ink);font-size:14px}
+.notice .in{padding-block:8px}
+.notice b{color:var(--hi)}
+header.head .in{padding-block:26px 18px;display:grid;gap:10px}
+.kicker{font-family:var(--f-mono);font-size:12px;color:var(--brand);letter-spacing:.05em}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);line-height:1.1;margin:0;text-wrap:balance}
+.facts{display:flex;flex-wrap:wrap;gap:6px 10px}
+.fact{font-family:var(--f-mono);font-size:12.5px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--muted);background:var(--surface)}
+.fact b{color:var(--ink);font-weight:500}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+
+button{font:inherit;cursor:pointer}
+.b{font-size:14px;font-weight:600;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.b.primary{background:var(--brand);border-color:var(--brand);color:var(--surface)}
+.b.ok{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.b.ghost{background:transparent}
+.b:disabled{opacity:.45;cursor:default}
+.b:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+
+.bar{background:var(--brand);color:var(--surface)}
+.bar .in{display:flex;align-items:center;gap:10px;padding-block:10px;flex-wrap:wrap}
+.bar .t{font-family:var(--f-display);font-weight:700;font-size:17px;flex:1;min-width:160px}
+.bar .b{border-color:transparent}
+.bar .b.light{background:var(--surface);color:var(--brand)}
+.bar .b.fin{background:transparent;color:var(--surface);border-color:var(--surface)}
+
+.tabsrow{background:var(--surface);border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:2px;overflow-x:auto;padding-block:4px}
+.tab{flex:none;display:flex;gap:8px;align-items:center;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;font-size:14.5px;font-weight:600;color:var(--muted)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--brand)}
+.dot{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
+.dot.half{background:linear-gradient(90deg,var(--brand) 50%,transparent 50%);border-color:var(--brand)}
+.dot.full{background:var(--brand);border-color:var(--brand)}
+.dot.err{border-color:var(--bad);background:var(--bad-soft)}
+
+main .in{padding-block:22px 40px;display:grid;gap:18px}
+.panel{display:grid;gap:18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;display:grid;gap:14px;min-width:0}
+@media (max-width:560px){.card{padding:16px}}
+.card > header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.card h2{font-family:var(--f-display);font-size:20px;font-weight:700;margin:0}
+.card h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0;font-weight:600}
+.step-tag{font-family:var(--f-mono);font-size:11.5px;color:var(--brand);background:var(--brand-soft);border-radius:4px;padding:1px 7px;margin-right:6px}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:10.5px;font-weight:500;letter-spacing:.05em;padding:1px 6px;border-radius:4px;white-space:nowrap;vertical-align:1px}
+.pill.acum{background:var(--acum-soft);color:var(--acum)}
+.pill.mes{background:var(--mes-soft);color:var(--mes)}
+.status{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--mes-soft);color:var(--mes)}
+.status.locked{background:var(--sunk);color:var(--muted)}
+.help{margin:0;font-size:14px;color:var(--muted)}
+
+.grid-tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;text-align:left}
+th{font-size:12px;font-weight:600;color:var(--muted);background:var(--sunk)}
+th.n,td.n{text-align:right}
+tr:last-child td{border-bottom:0}
+tr.total td{font-weight:700;background:var(--sunk)}
+td.ro{font-family:var(--f-mono);font-size:13.5px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.total td.ro{color:var(--ink)}
+input.money,input.qty{width:100%;min-width:120px;font-family:var(--f-mono);font-size:13.5px;text-align:right;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-variant-numeric:tabular-nums}
+textarea{width:100%;min-width:180px;font:inherit;font-size:13.5px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);resize:vertical;min-height:38px}
+input:disabled,textarea:disabled{background:var(--sunk);color:var(--muted)}
+[aria-invalid="true"]{border-color:var(--bad)!important;background:var(--bad-soft)!important}
+.actname{min-width:220px}
+.actname small{display:block;color:var(--muted);font-size:12px}
+.row-obj td{background:var(--brand-soft);font-size:13.5px}
+
+/* Cuadre en vivo */
+.cuadre{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto;gap:10px;align-items:center;background:var(--sunk);border-radius:10px;padding:14px}
+@media (max-width:760px){.cuadre{grid-template-columns:minmax(0,1fr)}.cuadre .op{justify-self:center}}
+.cbox{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:grid;gap:2px}
+.cbox span{font-size:12.5px;color:var(--muted)}
+.cbox b{font-family:var(--f-mono);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+.op{font-family:var(--f-display);font-size:22px;font-weight:700;color:var(--muted)}
+.verdict{font-weight:700;font-size:14px;padding:6px 12px;border-radius:8px;text-align:center}
+.verdict.good{background:var(--mes-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.checks-live{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none;font-size:13.5px}
+.checks-live li{padding:3px 10px;border-radius:99px;background:var(--mes-soft);color:var(--ok)}
+.checks-live li.bad{background:var(--bad-soft);color:var(--bad)}
+
+.form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label.f{display:grid;gap:4px;font-size:13.5px;font-weight:600}
+.sop{display:grid;gap:8px}
+.sop label{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;cursor:pointer}
+.sop input{margin-top:4px;width:16px;height:16px;accent-color:var(--brand)}
+.sop .req{font-size:12px;color:var(--bad);font-weight:600}
+
+/* Validación */
+.val{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:18px 20px;display:grid;gap:10px}
+.val h2{font-family:var(--f-display);font-size:18px;margin:0}
+.val ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.val li{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-left:3px solid var(--bad);background:var(--bad-soft);padding:8px 10px;border-radius:0 6px 6px 0;font-size:14px}
+.val li.warn{border-left-color:var(--hi);background:var(--hi-soft)}
+.val li button{flex:none;font-size:12.5px;font-weight:600;background:none;border:1px solid currentColor;color:var(--ink);border-radius:6px;padding:2px 8px}
+.val .allgood{color:var(--ok);font-weight:600;margin:0}
+.done-banner{background:var(--mes-soft);color:var(--ok);border-radius:12px;padding:16px 20px;font-weight:600}
+footer{color:var(--muted);font-size:13px}
+.sum td:first-child{color:var(--muted)}
+</style>
+
+<div class="notice"><div class="in"><b>Simulador de práctica.</b> No es el portal oficial ni se conecta a él. Nada de lo que escribas se envía a ningún lado.</div></div>
+
+<header class="head"><div class="in">
+  <div class="kicker">Ejecución · Reporte avance ejecución · EJ-SYC-76318-0124</div>
+  <h1>Simulador del reporte de avance</h1>
+  <div class="facts">
+    <span class="fact">BPIN <b>202500000030372</b></span>
+    <span class="fact">Periodo <b>2026/Noviembre · Abierto</b></span>
+    <span class="fact">Apropiación vigente <b>$3.530.210,00</b></span>
+    <span class="fact">Meta <b>4 centros · no acumulativo</b></span>
+  </div>
+  <div class="tools">
+    <button type="button" class="b" id="loadEx">Cargar ejemplo</button>
+    <button type="button" class="b ghost" id="clearAll">Empezar en ceros</button>
+  </div>
+</div></header>
+
+<div class="bar"><div class="in">
+  <span class="t">Reporte avance</span>
+  <button type="button" class="b light" id="btnValidar">Validar</button>
+  <button type="button" class="b fin" id="btnFinalizar" disabled>FINALIZAR</button>
+</div></div>
+
+<div class="tabsrow"><div class="in"><div class="tabs" role="tablist" id="tabs"></div></div></div>
+
+<main><div class="in">
+  <div id="doneBanner" class="done-banner" hidden>Reporte finalizado en el simulador. En el portal real, ahora el periodo queda cerrado.</div>
+
+  <!-- ============ FINANCIERO Y CANTIDADES (pasos 2 y 3 juntos) ============ -->
+  <section class="panel" data-tab="fin" data-label="Financiero y cantidades" id="tab-fin">
+    <div class="card">
+      <header>
+        <h2>Financiero y cantidades</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="status" id="st-fin">Abierto · 2026/Noviembre</span>
+          <button type="button" class="b primary" data-save="fin">GUARDAR</button>
+        </div>
+      </header>
+      <p class="help">Esta pantalla junta el <b>Avance Financiero</b> (paso 2) y el <b>Avance de actividades</b> (paso 3). Lo que escribes arriba se compara al instante con lo de abajo.</p>
+
+      <div class="cuadre" aria-live="polite">
+        <div class="cbox"><span>Obligado a octubre <span class="pill acum">ACUM.</span></span><b id="cq-prev">0,00</b></div>
+        <div class="op">+</div>
+        <div class="cbox"><span>Obligado del mes (actividades) <span class="pill mes">MES</span></span><b id="cq-mes">0,00</b></div>
+        <div class="op">=</div>
+        <div class="cbox"><span>Debe ser igual a Acumulado obligaciones <span class="pill acum">ACUM.</span></span><b id="cq-acum">0,00</b></div>
+        <div class="verdict good" id="cq-verdict">Cuadra</div>
+      </div>
+      <ul class="checks-live" id="liveChecks"></ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="step-tag">PASO 2</span>Avance Financiero · Recursos vigentes</h3>
+      <div class="grid-tbl"><table>
+        <thead><tr><th>Fuente de financiación</th><th class="n">Apropiación inicial $</th><th class="n">Apropiación vigente $</th><th class="n">Acumulado compromisos $ <span class="pill acum">ACUM.</span></th><th class="n">Acumulado obligaciones $ <span class="pill acum">ACUM.</span></th><th class="n">Acumulado pagos $ <span class="pill acum">ACUM.</span></th></tr></thead>
+        <tbody>
+          <tr><td>Inversión – Municipios – GUACARÍ – Propios</td><td class="ro">3.530.210,00</td><td class="ro">3.530.210,00</td>
+            <td><input class="money" id="fin-comp" inputmode="decimal" aria-label="Acumulado compromisos"></td>
+            <td><input class="money" id="fin-obl" inputmode="decimal" aria-label="Acumulado obligaciones"></td>
+            <td><input class="money" id="fin-pag" inputmode="decimal" aria-label="Acumulado pagos"></td></tr>
+          <tr class="total"><td>Total</td><td class="ro">3.530.210,00</td><td class="ro">3.530.210,00</td><td class="ro" id="tot-comp">0,00</td><td class="ro" id="tot-obl">0,00</td><td class="ro" id="tot-pag">0,00</td></tr>
+        </tbody>
+      </table></div>
+      <p class="help">Reservas presupuestales: apropiación 0,00, sin movimiento en este periodo.</p>
+    </div>
+
+    <div class="card">
+      <h3><span class="step-tag">PASO 3</span>Avance actividades · Presupuestal · Vigentes · 2026/Noviembre</h3>
+      <div class="grid-tbl"><table>
+        <thead><tr><th>Objetivo / Producto / Actividad</th><th class="n">Valor vigente $</th><th class="n">Obligado acumulado hasta el mes anterior $</th><th class="n">Obligado reporte del mes $ <span class="pill mes">MES</span></th><th>Observación</th></tr></thead>
+        <tbody>
+          <tr class="row-obj"><td colspan="5"><b>Producto 1.1</b> Hospitales de primer nivel de atención dotados (producto principal)</td></tr>
+          <tr><td class="actname">Implementar un plan integral de dotación y fortalecimiento de los centros de salud<small>Actividad 1</small></td><td class="ro">0,00</td><td class="ro">0,00</td>
+            <td><input class="money" id="a1-v" inputmode="decimal" aria-label="Obligado del mes actividad 1"></td>
+            <td><textarea id="a1-obs" rows="1" aria-label="Observación actividad 1"></textarea></td></tr>
+          <tr><td class="actname">Dotación de puestos de salud de acuerdo a sus necesidades particulares<small>Actividad 2</small></td><td class="ro">3.530.210,00</td><td class="ro">0,00</td>
+            <td><input class="money" id="a2-v" inputmode="decimal" aria-label="Obligado del mes actividad 2"></td>
+            <td><textarea id="a2-obs" rows="1" aria-label="Observación actividad 2"></textarea></td></tr>
+          <tr class="total"><td>Total</td><td class="ro">3.530.210,00</td><td class="ro">0,00</td><td class="ro" id="tot-act">0,00</td><td></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ============ META PRODUCTO ============ -->
+  <section class="panel" data-tab="meta" data-label="Meta producto" id="tab-meta" hidden>
+    <div class="card">
+      <header><h2><span class="step-tag">PASO 4</span>Meta producto</h2><button type="button" class="b primary" data-save="meta">GUARDAR</button></header>
+      <p class="help">Indicador principal: Hospitales de primer nivel de atención dotados. Unidad: número. Meta total: 4,0000. Es acumulativo: No.</p>
+      <div class="grid-tbl"><table>
+        <thead><tr><th>Vigencia/Periodo</th><th class="n">Avance acumulado hasta el mes anterior</th><th class="n">Avance ejecutado en el mes <span class="pill mes">MES</span></th><th>Observación</th></tr></thead>
+        <tbody><tr><td>2026/Noviembre</td><td class="ro">0,0000</td>
+          <td><input class="qty" id="meta-v" inputmode="numeric" aria-label="Avance ejecutado en el mes"></td>
+          <td><textarea id="meta-obs" rows="2" aria-label="Observación del avance"></textarea></td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ============ REGIONALIZACIÓN ============ -->
+  <section class="panel" data-tab="reg" data-label="Regionalización" id="tab-reg" hidden>
+    <div class="card">
+      <header><h2><span class="step-tag">PASO 5</span>Regionalización</h2><button type="button" class="b primary" data-save="reg">GUARDAR</button></header>
+      <p class="help">Fuente: Municipios – GUACARÍ – Propios · Localización: Valle del Cauca / Guacarí · Recursos · <b>Del mes</b>.</p>
+      <div class="grid-tbl"><table>
+        <thead><tr><th>Vigencia/Periodo</th><th class="n">Compromisos $ <span class="pill mes">MES</span></th><th class="n">Obligaciones $ <span class="pill mes">MES</span></th><th class="n">Pagos $ <span class="pill mes">MES</span></th><th>Observaciones</th></tr></thead>
+        <tbody><tr><td>2026/Noviembre</td>
+          <td><input class="money" id="reg-comp" inputmode="decimal" aria-label="Compromisos del mes"></td>
+          <td><input class="money" id="reg-obl" inputmode="decimal" aria-label="Obligaciones del mes"></td>
+          <td><input class="money" id="reg-pag" inputmode="decimal" aria-label="Pagos del mes"></td>
+          <td><textarea id="reg-obs" rows="1" aria-label="Observaciones regionalización"></textarea></td></tr></tbody>
+      </table></div>
+      <p class="help">Esperado según Financiero: compromisos <b id="exp-comp">0,00</b> · obligaciones <b id="exp-obl">0,00</b> · pagos <b id="exp-pag">0,00</b> (acumulado de noviembre menos acumulado de octubre, que es 0).</p>
+    </div>
+  </section>
+
+  <!-- ============ FOCALIZACIÓN ============ -->
+  <section class="panel" data-tab="foc" data-label="Focalización" id="tab-foc" hidden>
+    <div class="card">
+      <header><h2><span class="step-tag">PASO 6</span>Focalización</h2><button type="button" class="b primary" data-save="foc">GUARDAR</button></header>
+      <div class="form-row">
+        <label class="f">¿El proyecto tiene categorías de focalización?
+          <select id="foc-has" class="b" style="font-weight:500;text-align:left"><option value="no">No muestra categorías</option><option value="si">Sí, víctimas / étnicos / otras</option></select>
+        </label>
+        <label class="f" id="foc-val-wrap" hidden>Valor del mes focalizado $ <span class="pill mes">MES</span>
+          <input class="money" id="foc-v" inputmode="decimal">
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SOPORTES ============ -->
+  <section class="panel" data-tab="sop" data-label="Soportes" id="tab-sop" hidden>
+    <div class="card">
+      <header><h2><span class="step-tag">PASO 7</span>Soportes</h2><button type="button" class="b primary" data-save="sop">GUARDAR</button></header>
+      <p class="help">Marca los documentos que adjuntarías. Los que aparecen como <span class="req" style="color:var(--bad)">REQUERIDO</span> dependen de las cifras que escribiste.</p>
+      <div class="sop" id="sopList"></div>
+    </div>
+  </section>
+
+  <!-- ============ FIN REPORTE ============ -->
+  <section class="panel" data-tab="finrep" data-label="Fin reporte" id="tab-finrep" hidden>
+    <div class="card">
+      <h2><span class="step-tag">PASO 8</span>Fin reporte · resumen</h2>
+      <div class="grid-tbl"><table class="sum"><tbody id="sumBody"></tbody></table></div>
+      <p class="help">Pulsa <b>Validar</b> en la barra azul. Si no hay errores se habilita <b>FINALIZAR</b>.</p>
+    </div>
+  </section>
+
+  <section class="val" id="valBox" hidden aria-live="polite">
+    <h2>Resultado de la validación</h2>
+    <p class="allgood" id="valOk" hidden>Sin errores. Ya puedes pulsar FINALIZAR.</p>
+    <ul id="valList"></ul>
+  </section>
+
+  <footer>Simulador de práctica basado en la pantalla del reporte de avance a noviembre de 2026. Las reglas de validación son una aproximación para practicar; el portal oficial puede tener reglas adicionales.</footer>
+</div></main>
+
+<script>
+(function(){
+  var APROP=3530210, PREV_OBL=0, PREV_COMP=0, PREV_PAG=0, A1_MAX=0, A2_MAX=3530210;
+  var $=function(id){return document.getElementById(id)};
+  var fmt=function(n){return (isFinite(n)?n:0).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})};
+  function parse(s){
+    s=String(s||'').replace(/[\s$]/g,''); if(!s) return 0;
+    if(s.indexOf(',')>-1){ s=s.replace(/\./g,'').replace(',','.'); }
+    else if(/^\d{1,3}(\.\d{3})+$/.test(s)){ s=s.replace(/\./g,''); }
+    var n=parseFloat(s); return isFinite(n)?n:NaN;
+  }
+  var c=function(n){return Math.round(n*100)};
+  var moneyIds=['fin-comp','fin-obl','fin-pag','a1-v','a2-v','reg-comp','reg-obl','reg-pag','foc-v'];
+  var tabsDef=[].slice.call(document.querySelectorAll('.panel'));
+  var saved={fin:false,meta:false,reg:false,foc:false,sop:false};
+  var dirty={fin:false,meta:false,reg:false,foc:false,sop:false};
+  var finalized=false, lastErrors=null;
+
+  var SOP=[
+    {id:'cdp',label:'CDP (certificado de disponibilidad presupuestal)',need:function(v){return v.comp>0}},
+    {id:'rp',label:'RP (registro presupuestal)',need:function(v){return v.comp>0}},
+    {id:'contrato',label:'Contrato o minuta',need:function(v){return v.comp>0}},
+    {id:'factura',label:'Factura o informe de supervisión',need:function(v){return v.obl>0}},
+    {id:'egreso',label:'Comprobante de egreso',need:function(v){return v.pag>0}},
+    {id:'acta',label:'Acta de entrega / recibo a satisfacción',need:function(v){return v.meta>0}},
+    {id:'sinmov',label:'Certificación de que no hubo movimiento',need:function(v){return v.comp===0&&v.obl===0&&v.pag===0&&v.meta===0}}
+  ];
+  $('sopList').innerHTML=SOP.map(function(s){return '<label><input type="checkbox" id="sop-'+s.id+'"><span>'+s.label+' <span class="req" id="req-'+s.id+'" hidden>REQUERIDO</span></span></label>'}).join('');
+
+  // pestañas
+  var tabsEl=$('tabs'), tabBtns={};
+  tabsDef.forEach(function(p){
+    var k=p.getAttribute('data-tab'), b=document.createElement('button');
+    b.type='button'; b.className='tab'; b.setAttribute('role','tab'); b.id='tb-'+k; b.setAttribute('aria-controls',p.id);
+    b.innerHTML='<span class="dot" id="dot-'+k+'"></span>'+p.getAttribute('data-label');
+    b.addEventListener('click',function(){show(k)});
+    tabsEl.appendChild(b); tabBtns[k]=b;
+  });
+  function show(k){
+    tabsDef.forEach(function(p){p.hidden=p.getAttribute('data-tab')!==k});
+    Object.keys(tabBtns).forEach(function(x){tabBtns[x].setAttribute('aria-selected',x===k?'true':'false')});
+    if(k==='finrep') renderSummary();
+  }
+
+  function val(){
+    return {
+      comp:parse($('fin-comp').value), obl:parse($('fin-obl').value), pag:parse($('fin-pag').value),
+      a1:parse($('a1-v').value), a2:parse($('a2-v').value), a1obs:$('a1-obs').value.trim(), a2obs:$('a2-obs').value.trim(),
+      meta:parse($('meta-v').value), metaRaw:$('meta-v').value.trim(), metaobs:$('meta-obs').value.trim(),
+      rcomp:parse($('reg-comp').value), robl:parse($('reg-obl').value), rpag:parse($('reg-pag').value), robs:$('reg-obs').value.trim(),
+      foc:$('foc-has').value, focv:parse($('foc-v').value)
+    };
+  }
+
+  function errorsFor(v){
+    var E=[], W=[];
+    function e(tab,field,msg){E.push({tab:tab,field:field,msg:msg})}
+    function w(tab,field,msg){W.push({tab:tab,field:field,msg:msg})}
+    ['comp','obl','pag','a1','a2','rcomp','robl','rpag'].forEach(function(k){ if(isNaN(v[k])) e(k.charAt(0)==='r'?'reg':'fin',null,'Hay un valor que no es un número válido. Usa el formato 1.234.567,89.'); });
+    // Paso 2
+    if(c(v.comp)>c(APROP)) e('fin','fin-comp','Acumulado compromisos ('+fmt(v.comp)+') supera la apropiación vigente ('+fmt(APROP)+').');
+    if(c(v.obl)>c(v.comp)) e('fin','fin-obl','Acumulado obligaciones ('+fmt(v.obl)+') no puede ser mayor que compromisos ('+fmt(v.comp)+').');
+    if(c(v.pag)>c(v.obl)) e('fin','fin-pag','Acumulado pagos ('+fmt(v.pag)+') no puede ser mayor que obligaciones ('+fmt(v.obl)+').');
+    // Paso 3
+    if(c(v.a1)>c(A1_MAX)) e('fin','a1-v','Actividad 1 tiene valor vigente 0,00: su obligado del mes debe ser 0.');
+    if(c(PREV_OBL+v.a2)>c(A2_MAX)) e('fin','a2-v','Actividad 2: el obligado supera su valor vigente ('+fmt(A2_MAX)+').');
+    if(c(PREV_OBL+v.a1+v.a2)!==c(v.obl)) e('fin','a2-v','No cuadra: obligado a octubre ('+fmt(PREV_OBL)+') + obligado del mes ('+fmt(v.a1+v.a2)+') es distinto de Acumulado obligaciones ('+fmt(v.obl)+').');
+    if(v.a1>0&&!v.a1obs) e('fin','a1-obs','Falta la observación de la actividad 1.');
+    if(!v.a2obs) e('fin','a2-obs','Falta la observación de la actividad 2 (escríbela aunque el valor sea 0).');
+    // Paso 4
+    if(!/^\d+$/.test(v.metaRaw||'0')||v.meta>4) e('meta','meta-v','El avance del mes debe ser un número entero entre 0 y 4.');
+    if(!v.metaobs) e('meta','meta-obs','Falta la observación del avance del indicador.');
+    if(v.meta>0&&v.obl===0) w('meta','meta-v','Reportas centros dotados pero no hay obligaciones. Verifica que la dotación se haya recibido.');
+    if(v.meta===0&&v.obl>0) w('meta','meta-obs','Hay obligaciones pero avance físico 0. Explica en la observación por qué aún no hay un centro completo.');
+    // Paso 5
+    if(c(v.rcomp)!==c(v.comp-PREV_COMP)) e('reg','reg-comp','Compromisos del mes en Regionalización ('+fmt(v.rcomp)+') deben ser '+fmt(v.comp-PREV_COMP)+'.');
+    if(c(v.robl)!==c(v.obl-PREV_OBL)) e('reg','reg-obl','Obligaciones del mes en Regionalización ('+fmt(v.robl)+') deben ser '+fmt(v.obl-PREV_OBL)+'.');
+    if(c(v.rpag)!==c(v.pag-PREV_PAG)) e('reg','reg-pag','Pagos del mes en Regionalización ('+fmt(v.rpag)+') deben ser '+fmt(v.pag-PREV_PAG)+'.');
+    if((v.rcomp>0||v.robl>0||v.rpag>0)&&!v.robs) e('reg','reg-obs','Falta la observación de Regionalización.');
+    // Paso 6
+    if(v.foc==='si'&&c(v.focv)>c(v.obl-PREV_OBL)) e('foc','foc-v','El valor focalizado no puede superar lo obligado en el mes.');
+    // Paso 7
+    var sv={comp:v.comp,obl:v.obl,pag:v.pag,meta:v.meta};
+    SOP.forEach(function(s){ if(s.need(sv)&&!$('sop-'+s.id).checked) e('sop','sop-'+s.id,'Falta adjuntar: '+s.label+'.'); });
+    // Guardado
+    Object.keys(saved).forEach(function(k){ if(!saved[k]||dirty[k]) e(k,null,'No has pulsado GUARDAR en "'+tabBtns[k].textContent+'".'); });
+    return {E:E,W:W};
+  }
+
+  function live(){
+    var v=val();
+    $('tot-comp').textContent=fmt(v.comp); $('tot-obl').textContent=fmt(v.obl); $('tot-pag').textContent=fmt(v.pag);
+    $('tot-act').textContent=fmt(v.a1+v.a2);
+    $('cq-prev').textContent=fmt(PREV_OBL); $('cq-mes').textContent=fmt(v.a1+v.a2); $('cq-acum').textContent=fmt(v.obl);
+    var ok=c(PREV_OBL+v.a1+v.a2)===c(v.obl);
+    var vd=$('cq-verdict'); vd.textContent=ok?'Cuadra':'No cuadra: diferencia '+fmt(v.obl-PREV_OBL-v.a1-v.a2); vd.className='verdict '+(ok?'good':'bad');
+    var checks=[
+      [c(v.comp)<=c(APROP),'Compromisos ≤ apropiación'],
+      [c(v.obl)<=c(v.comp),'Obligaciones ≤ compromisos'],
+      [c(v.pag)<=c(v.obl),'Pagos ≤ obligaciones'],
+      [c(v.a1)===0,'Actividad 1 en 0'],
+      [c(v.a2)<=c(A2_MAX),'Actividad 2 ≤ valor vigente']
+    ];
+    $('liveChecks').innerHTML=checks.map(function(x){return '<li class="'+(x[0]?'':'bad')+'">'+(x[0]?'✓ ':'✗ ')+x[1]+'</li>'}).join('');
+    $('exp-comp').textContent=fmt(v.comp-PREV_COMP); $('exp-obl').textContent=fmt(v.obl-PREV_OBL); $('exp-pag').textContent=fmt(v.pag-PREV_PAG);
+    var sv={comp:v.comp,obl:v.obl,pag:v.pag,meta:v.meta};
+    SOP.forEach(function(s){ $('req-'+s.id).hidden=!s.need(sv); });
+    $('foc-val-wrap').hidden=v.foc!=='si';
+    updateDots();
+  }
+
+  function updateDots(){
+    var r=errorsFor(val());
+    Object.keys(saved).forEach(function(k){
+      var has=r.E.some(function(x){return x.tab===k&&x.field});
+      var d=$('dot-'+k); d.className='dot';
+      if(lastErrors&&has) d.className='dot err';
+      else if(saved[k]&&!dirty[k]&&!has) d.className='dot full';
+      else if(dirty[k]||saved[k]) d.className='dot half';
+    });
+    var fd=$('dot-finrep'); fd.className='dot'+(finalized?' full':'');
+  }
+
+  function tabOfEl(el){var p=el.closest('.panel');return p?p.getAttribute('data-tab'):null}
+  document.addEventListener('input',function(ev){
+    if(finalized) return;
+    var t=tabOfEl(ev.target); if(t&&dirty.hasOwnProperty(t)){dirty[t]=true;}
+    $('btnFinalizar').disabled=true; live();
+    if(lastErrors) markFields(errorsFor(val()).E);
+  });
+  document.addEventListener('change',function(ev){ if(ev.target.matches('input[type=checkbox],select')){ var t=tabOfEl(ev.target); if(t&&dirty.hasOwnProperty(t)) dirty[t]=true; live(); } });
+  moneyIds.forEach(function(id){ $(id).addEventListener('blur',function(){ var n=parse(this.value); if(this.value.trim()&&!isNaN(n)) this.value=fmt(n); }); });
+
+  [].forEach.call(document.querySelectorAll('[data-save]'),function(b){
+    b.addEventListener('click',function(){
+      var k=b.getAttribute('data-save'); saved[k]=true; dirty[k]=false;
+      var old=b.textContent; b.textContent='Guardado'; setTimeout(function(){b.textContent=old},1200);
+      updateDots();
+    });
+  });
+
+  function markFields(E){
+    [].forEach.call(document.querySelectorAll('[aria-invalid]'),function(el){el.removeAttribute('aria-invalid')});
+    E.forEach(function(x){ if(x.field){ var el=$(x.field); if(el&&el.type!=='checkbox') el.setAttribute('aria-invalid','true'); } });
+  }
+
+  $('btnValidar').addEventListener('click',function(){
+    var r=errorsFor(val()); lastErrors=r.E;
+    var box=$('valBox'), list=$('valList'); box.hidden=false;
+    $('valOk').hidden=r.E.length>0;
+    list.innerHTML='';
+    r.E.concat(r.W).forEach(function(x,i){
+      var li=document.createElement('li'); if(i>=r.E.length) li.className='warn';
+      var s=document.createElement('span'); s.textContent=(i>=r.E.length?'Advertencia · ':'')+tabBtns[x.tab].textContent+': '+x.msg; li.appendChild(s);
+      var b=document.createElement('button'); b.type='button'; b.textContent='Ir';
+      b.addEventListener('click',function(){ show(x.tab); if(x.field){ var el=$(x.field); if(el){ el.scrollIntoView({block:'center'}); el.focus({preventScroll:true}); } } else { tabBtns[x.tab].focus(); } });
+      li.appendChild(b); list.appendChild(li);
+    });
+    markFields(r.E); updateDots();
+    $('btnFinalizar').disabled=r.E.length>0||finalized;
+    box.scrollIntoView({block:'nearest'});
+  });
+
+  $('btnFinalizar').addEventListener('click',function(){
+    finalized=true; this.disabled=true; $('btnValidar').disabled=true;
+    [].forEach.call(document.querySelectorAll('main input, main textarea, main select, [data-save]'),function(el){el.disabled=true});
+    $('st-fin').textContent='Cerrado · 2026/Noviembre'; $('st-fin').className='status locked';
+    $('doneBanner').hidden=false; $('valBox').hidden=true; updateDots(); window.scrollTo({top:0,behavior:'smooth'});
+  });
+
+  function renderSummary(){
+    var v=val();
+    var rows=[
+      ['Acumulado compromisos',fmt(v.comp)],['Acumulado obligaciones',fmt(v.obl)],['Acumulado pagos',fmt(v.pag)],
+      ['Obligado del mes · actividad 1',fmt(v.a1)],['Obligado del mes · actividad 2',fmt(v.a2)],
+      ['Avance meta en el mes',(isNaN(v.meta)?'—':v.meta)+' de 4'],
+      ['Regionalización del mes (comp. / oblig. / pagos)',fmt(v.rcomp)+' / '+fmt(v.robl)+' / '+fmt(v.rpag)],
+      ['Soportes marcados',SOP.filter(function(s){return $('sop-'+s.id).checked}).length+' de '+SOP.length]
+    ];
+    $('sumBody').innerHTML=rows.map(function(r){return '<tr><td>'+r[0]+'</td><td class="ro">'+r[1]+'</td></tr>'}).join('');
+  }
+
+  function setAll(d){
+    Object.keys(d).forEach(function(id){ var el=$(id); if(!el) return; if(el.type==='checkbox') el.checked=!!d[id]; else el.value=d[id]; });
+    Object.keys(saved).forEach(function(k){saved[k]=false;dirty[k]=false});
+    lastErrors=null; $('valBox').hidden=true; $('btnFinalizar').disabled=true; markFields([]); live();
+  }
+  var ZERO={'fin-comp':'0,00','fin-obl':'0,00','fin-pag':'0,00','a1-v':'0,00','a2-v':'0,00','a1-obs':'','a2-obs':'','meta-v':'0','meta-obs':'','reg-comp':'0,00','reg-obl':'0,00','reg-pag':'0,00','reg-obs':'','foc-has':'no','foc-v':'0,00'};
+  SOP.forEach(function(s){ZERO['sop-'+s.id]=false});
+  var EX={'fin-comp':'3.530.210,00','fin-obl':'1.765.105,00','fin-pag':'1.765.105,00','a1-v':'0,00','a2-v':'1.765.105,00','a1-obs':'',
+    'a2-obs':'Ejemplo: se obligó el primer pago del contrato de dotación No. ___ según acta de recibo del __/11/2026.',
+    'meta-v':'0','meta-obs':'Ejemplo: contrato en ejecución; aún no se recibe completa la dotación de ningún centro.',
+    'reg-comp':'3.530.210,00','reg-obl':'1.765.105,00','reg-pag':'1.765.105,00','reg-obs':'Ejemplo: firma del contrato y primer pago.','foc-has':'no','foc-v':'0,00',
+    'sop-cdp':true,'sop-rp':true,'sop-contrato':true,'sop-factura':true,'sop-egreso':true,'sop-acta':false,'sop-sinmov':false};
+  $('loadEx').addEventListener('click',function(){ if(!finalized) setAll(EX); });
+  $('clearAll').addEventListener('click',function(){ if(finalized){ finalized=false; $('doneBanner').hidden=true; $('btnValidar').disabled=false; $('st-fin').textContent='Abierto · 2026/Noviembre'; $('st-fin').className='status'; [].forEach.call(document.querySelectorAll('main input, main textarea, main select, [data-save]'),function(el){el.disabled=false}); } setAll(ZERO); });
+
+  show('fin'); setAll(ZERO);
+})();
+</script>
