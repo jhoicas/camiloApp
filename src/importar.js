@@ -87,7 +87,9 @@ export function previsualizar(db, ctx, tipo, archivo, buf, uploadsDir, opciones 
     if (corte && m.vigencia && corte.vigencia !== m.vigencia) corte = { vigencia: m.vigencia, mes: corte.vigencia < m.vigencia ? 1 : 12 };
     periodo = corte ? corte.vigencia + '-' + String(corte.mes).padStart(2, '0') : null;
     const p = m.bpin ? db.prepare('SELECT id, nombre FROM proyectos WHERE tenant_id = ? AND bpin = ?').get(ctx.tenant.id, m.bpin) : null;
-    const acts = p ? db.prepare('SELECT id, nombre FROM proyecto_actividades WHERE tenant_id = ? AND proyecto_id = ?').all(ctx.tenant.id, p.id) : [];
+    // Solo se emparejan actividades de la vigencia del presupuesto (o sin vigencia propia): cada vigencia tiene sus actividades, como en SAP
+    const acts = p ? db.prepare('SELECT id, nombre FROM proyecto_actividades WHERE tenant_id = ? AND proyecto_id = ? AND (vigencia IS NULL OR ? IS NULL OR vigencia = ?)')
+      .all(ctx.tenant.id, p.id, corte ? corte.vigencia : null, corte ? corte.vigencia : null) : [];
     const nombres = [...new Set(data.filas.map((f) => f.actividad))];
     const pares = nombres.map((n) => ({ nombre: n, ...emparejar(acts, n) }));
     data.emparejamiento = Object.fromEntries(pares.filter((x) => x.actividad).map((x) => [x.nombre, x.actividad.id]));
@@ -97,6 +99,7 @@ export function previsualizar(db, ctx, tipo, archivo, buf, uploadsDir, opciones 
       registros: data.filas.length, actividades: nombres.length, fuentes: new Set(data.filas.map((f) => f.fuenteCodigo + '|' + f.fuenteNombre)).size,
       totalApropiado: T, porGestionar: G, emparejadas: pares.filter((x) => x.actividad).length,
       sinPareja: pares.filter((x) => !x.actividad).map((x) => ({ nombre: x.nombre, sugerida: x.sugerida ? x.sugerida.nombre : null })) };
+    if (p && resumen.sinPareja.length) avisos.push(resumen.sinPareja.length + ' actividad(es) del presupuesto no están en el banco' + (corte ? ' para la vigencia ' + corte.vigencia : '') + ': al guardar se crean en su producto' + (corte ? ' con vigencia ' + corte.vigencia : '') + '.');
     if (!m.bpin) avisos.push('El archivo no trae el código BPIN en el encabezado.');
     else if (!p) { resumen.puedeCrearFicha = true; avisos.push('El BPIN ' + m.bpin + ' no está en el banco. Puedes crear la ficha desde este presupuesto (objetivos, productos y actividades) o importar primero el XML de la MGA.'); }
     if (!corte) avisos.push('No se pudo saber el mes de corte por el nombre del archivo. Indícalo antes de guardar.');
@@ -229,6 +232,25 @@ export function confirmar(db, ctx, id, opciones = {}) {
           data.emparejamiento = Object.fromEntries(acts.map((a) => [a.nombre, a.id]));
           extra.fichaCreada = data.proyectoId;
         }
+      }
+      else {
+        // Proyecto existente: las actividades del presupuesto que no están en el banco se crean en su producto, con la vigencia del presupuesto
+        const nrm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const prods = db.prepare('SELECT id, nombre FROM proyecto_productos WHERE tenant_id = ? AND proyecto_id = ?').all(tenantId, data.proyectoId);
+        let nuevas = 0, nuevosProd = 0;
+        for (const f of data.filas) {
+          if (data.emparejamiento[f.actividad] || !(f.tieneValor || f.fuenteCodigo)) continue;
+          let pr = prods.find((x) => nrm(x.nombre) === nrm(f.producto)) || (f.producto ? emparejar(prods, f.producto).actividad : null);
+          if (!pr) {
+            const r = db.prepare("INSERT INTO proyecto_productos (tenant_id, proyecto_id, orden, nombre, objetivo_especifico, en_mga) VALUES (?,?,?,?,?,0)")
+              .run(tenantId, data.proyectoId, prods.length, (f.producto || 'Producto sin nombre').slice(0, 400), (f.objetivo || '').slice(0, 600));
+            pr = { id: Number(r.lastInsertRowid), nombre: f.producto || 'Producto sin nombre' }; prods.push(pr); nuevosProd++;
+          }
+          const r = db.prepare("INSERT INTO proyecto_actividades (tenant_id, proyecto_id, producto_id, orden, nombre, etapa, costo, en_mga, vigencia) VALUES (?,?,?,?,?,'Inversión',?,0,?)")
+            .run(tenantId, data.proyectoId, pr.id, 999, String(f.actividad).slice(0, 400), null, vigencia);
+          data.emparejamiento[f.actividad] = Number(r.lastInsertRowid); nuevas++;
+        }
+        if (nuevas) extra.actividadesCreadas = { actividades: nuevas, productos: nuevosProd, vigencia };
       }
       const filas = data.filas.filter((f) => data.emparejamiento[f.actividad] && (f.tieneValor || f.fuenteCodigo)).map((f) => ({ ...f, actividadId: data.emparejamiento[f.actividad] }));
       if (data.meta.codigoPi) db.prepare("UPDATE proyectos SET codigo_pi = ? WHERE id = ? AND codigo_pi = ''").run(data.meta.codigoPi.slice(0, 40), data.proyectoId);

@@ -308,6 +308,18 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
     A(req, 'documento.cargado', r.proyectoId, r);
     reply.code(201); return r;
   });
+  // Carga masiva: varios archivos a la vez; carpeta, proyecto (PI) y vigencia se leen del nombre. Opcional: proyecto y vigencia fijos.
+  app.post('/api/documentos/lote', { preHandler: requiere({ permiso: 'proyecto.editar' }) }, async (req) => {
+    const archivos = [], campos = {};
+    for await (const part of req.parts({ limits: { files: 60, fileSize: MAX_ARCHIVO } })) {
+      if (part.type === 'file') archivos.push({ nombre: part.filename, buf: await part.toBuffer() });
+      else campos[part.fieldname] = part.value;
+    }
+    if (!archivos.length) throw new ErrorUsuario('Adjunte uno o más archivos.');
+    const r = DOC.subirLote(db, req.ctx, archivos, { proyectoId: campos.proyecto, vigencia: campos.vigencia }, uploadsDir);
+    r.filter((x) => x.ok).forEach((x) => A(req, 'documento.cargado', x.proyectoId, { lote: true, archivo: x.archivo, carpeta: x.carpetaNombre, vigencia: x.vigencia, sha256: x.sha256 }));
+    return { cargados: r.filter((x) => x.ok).length, rechazados: r.filter((x) => !x.ok).length, resultados: r };
+  });
   app.get('/api/documentos/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req, reply) => {
     const d = DOC.descargar(db, req.ctx, req.params.id, uploadsDir);
     reply.header('Content-Type', d.tipo).header('X-Content-Type-Options', 'nosniff')

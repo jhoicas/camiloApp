@@ -84,3 +84,45 @@ export function quitar(db, ctx, docId) {
   db.prepare("UPDATE proyecto_documentos SET eliminado_por = ?, eliminado_en = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(ctx.user.id, d.id);
   return { id: d.id, proyectoId: p.id, vigencia: d.vigencia, carpeta: d.carpeta, nombre: d.nombre, sha256: d.sha256 };
 }
+
+// ---- Carga masiva: varios archivos de una vez; la carpeta, el proyecto y la vigencia salen del nombre del archivo ----
+// Convención de la Gobernación: «1 CARTA 102500-2027.pdf», «2 VERIF REQ 102500-2027.pdf», «3 VIABILIDAD 102500-2027.pdf»,
+// «4. DOC TECNICO PI32-102505.pdf», «6 MGA 102491.pdf»… (número de carpeta, tipo, número PI de SAP y vigencia).
+const PALABRAS = [[1, /\bcarta/i], [2, /\bverif/i], [3, /\bviabil/i], [4, /\b(doc(umento)?\.?\s*t[eé]cnico|t[eé]cnico)/i], [5, /\bpresupuesto|\bppto/i], [6, /\bmga\b/i], [7, /\banexo/i]];
+export function detectar(nombre) {
+  const base = String(nombre || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+  let carpeta = null;
+  const m = base.match(/^\s*([1-7])(?=[\s._-])/);
+  if (m) carpeta = Number(m[1]);
+  else { const k = PALABRAS.find(([, re]) => re.test(base)); if (k) carpeta = k[0]; }
+  const pv = base.match(/(\d{5,6})\s*[-_]\s*(20\d{2})(?!\d)/);
+  const pi = pv ? pv[1] : ((base.match(/PI\s*\d{1,3}\s*-\s*(\d{5,6})/i) || base.match(/(?:^|\D)(\d{6})(?!\d)/) || [])[1] || null);
+  const vigencia = pv ? Number(pv[2]) : null;
+  return { carpeta, pi, vigencia };
+}
+
+export function subirLote(db, ctx, archivos, { proyectoId, vigencia }, uploadsDir) {
+  const proyectos = db.prepare('SELECT id, nombre, codigo_pi, bpin FROM proyectos WHERE tenant_id = ?').all(ctx.tenant.id);
+  const porPi = (pi) => proyectos.filter((p) => new RegExp('(^|\\D)' + pi + '(\\D|$)').test(p.codigo_pi || '') || (p.bpin && p.bpin.endsWith(pi)));
+  return archivos.map(({ nombre, buf }) => {
+    const d = detectar(nombre);
+    const res = { archivo: nombre, carpeta: d.carpeta, vigencia: d.vigencia || vigenciaValida(vigencia), pi: d.pi };
+    try {
+      let pid = Number(proyectoId) || null;
+      if (!pid) {
+        if (!d.pi) throw new ErrorUsuario('El nombre no trae el número PI del proyecto.');
+        const L = porPi(d.pi);
+        if (!L.length) throw new ErrorUsuario('Ningún proyecto tiene el PI ' + d.pi + ' (revise el PI externo del proyecto).');
+        if (L.length > 1) throw new ErrorUsuario('Varios proyectos tienen el PI ' + d.pi + '.');
+        pid = L[0].id;
+      }
+      if (!d.carpeta) res.aviso = 'No se reconoció la carpeta: se guardó en 7 Anexos.';
+      const r = subir(db, ctx, pid, { vigencia: res.vigencia, carpeta: d.carpeta || 7, nombre, buf }, uploadsDir);
+      const p = proyectos.find((x) => x.id === r.proyectoId);
+      return { ...res, ok: true, id: r.id, proyectoId: r.proyectoId, proyecto: p ? p.nombre : '', carpeta: d.carpeta || 7, carpetaNombre: r.carpeta, sha256: r.sha256 };
+    } catch (e) {
+      if (!(e instanceof ErrorUsuario)) throw e;
+      return { ...res, ok: false, error: e.message };
+    }
+  });
+}

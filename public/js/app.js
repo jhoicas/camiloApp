@@ -882,8 +882,16 @@
     $main.innerHTML = head('Registro y actualización de proyectos', 'Estructura de los proyectos',
       'Nombre, objetivo general, objetivos específicos, productos (metas) con la meta del plan que homologan, y actividades con sus fuentes de financiación. Se actualiza con la carga del presupuesto detallado o de la ejecución presupuestal (<b>Cargar datos</b>), con el XML de la MGA o a mano.',
       puede('proyecto.crear') ? '<button type="button" class="b pri" data-reg="mga">Registrar desde la MGA (XML)</button><button type="button" class="b" data-reg="nuevo">Registrar manualmente</button>' : '') +
-      '<div class="row"><input type="search" id="acf" placeholder="Buscar por nombre, PI, BPIN o dependencia" value="' + esc(AC.filtro) + '" style="max-width:420px"></div><div id="act">' + tabla() + '</div>';
+      '<div class="row"><input type="search" id="acf" placeholder="Buscar por nombre, PI, BPIN o dependencia" value="' + esc(AC.filtro) + '" style="max-width:420px"></div><div id="act">' + tabla() + '</div>' +
+      (puede('proyecto.editar') ? '<section class="card"><h2>Cargar documentos de varios proyectos a la vez</h2><p class="small mut">Seleccione todos los archivos (por ejemplo, la carpeta del POAI descargada de Drive). Cada archivo se ubica solo por su nombre: carpeta (1 CARTA … 7 ANEXOS), número PI de SAP (102500) y vigencia (2027), p. ej. «1 CARTA 102500-2027.pdf». El PI debe estar registrado como PI externo del proyecto.</p>' +
+        '<form class="row" id="lotegl"><input type="file" name="archivo" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt"><label style="margin:0">Vigencia si el nombre no la trae <input type="text" name="vigencia" value="' + VIG + '" maxlength="4" style="width:80px"></label><button class="b pri">Subir todos</button></form><div id="lotegmsg"></div></section>' : '');
     document.getElementById('acf').oninput = (e) => { AC.filtro = e.target.value; document.getElementById('act').innerHTML = tabla(); };
+    const lg = document.getElementById('lotegl');
+    if (lg) lg.onsubmit = async (e) => {
+      e.preventDefault();
+      try { const r = await api('/api/documentos/lote', { method: 'POST', form: new FormData(lg) }); mostrarLote(document.getElementById('lotegmsg'), r); lg.reset(); }
+      catch (er) { msg(document.getElementById('lotegmsg'), 'bad', er.message); }
+    };
     $main.onclick = (e) => {
       const r = e.target.closest('[data-reg]'); if (r) { ABRIR = r.dataset.reg; return ir('proyectos'); }   // mismo flujo de registro de la ficha
       const b = e.target.closest('[data-abrir-ac]'); if (b) vActualizacion(Number(b.dataset.abrirAc));
@@ -891,6 +899,12 @@
   }
 
   // Documentos del trámite por vigencia, en las mismas carpetas que SAP: «POAI 2027 / 1 CARTA … 7 ANEXOS»
+  const mostrarLote = (el, r) => {
+    el.innerHTML = '<div class="msg ' + (r.rechazados ? 'warn' : 'ok') + '">' + r.cargados + ' documento(s) cargados' + (r.rechazados ? ', ' + r.rechazados + ' no se pudieron cargar' : '') + '.</div>' +
+      '<div class="tw"><table><thead><tr><th>Archivo</th><th>Proyecto</th><th>Carpeta</th><th>Vigencia</th><th>Resultado</th></tr></thead><tbody>' +
+      r.resultados.map((x) => '<tr class="small"><td>' + esc(x.archivo) + '</td><td>' + esc(x.proyecto || (x.pi ? 'PI ' + x.pi : '—')) + '</td><td>' + esc(x.carpetaNombre || (x.carpeta ? String(x.carpeta) : '—')) + '</td><td>' + esc(x.vigencia || '—') + '</td><td>' +
+        (x.ok ? '<span class="pill ok">Cargado</span>' + (x.aviso ? ' <span class="mut">' + esc(x.aviso) + '</span>' : '') : '<span class="pill bad">No</span> ' + esc(x.error)) + '</td></tr>').join('') + '</tbody></table></div>';
+  };
   async function acDocumentos(pid, editable) {
     const el = document.getElementById('acdocs'); if (!el) return;
     const D = await api('/api/proyectos/' + pid + '/documentos?vigencia=' + VIG);
@@ -903,12 +917,21 @@
         (c.documentos.length ? c.documentos.map((d) => '<div class="small" style="margin:2px 0"><a href="/api/documentos/' + d.id + '">' + esc(d.nombre) + '</a> <span class="mut">· ' + kb(d.tamano) + ' · ' + esc(d.autor || '') + ' · ' + fecha(d.subidoEn) + '</span>' +
           (editable ? ' <button type="button" class="b ghost sm" data-docq="' + d.id + '">Quitar</button>' : '') + '</div>').join('') : (c.obligatoria ? '<span class="pill warn">Falta</span>' : '<span class="mut small">—</span>')) + '</td><td>' +
         (editable ? '<form class="row" data-carpeta="' + c.n + '"><input type="file" name="archivo" required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt" style="max-width:220px"><button class="b sm">Subir</button></form>' : '') + '</td></tr>').join('') +
-      '</tbody></table></div><div id="acdocmsg"></div>';
+      '</tbody></table></div>' +
+      (editable ? '<form class="row" id="doclote" style="margin-top:10px"><b class="small">Subir varios a la vez:</b><input type="file" name="archivo" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt" style="max-width:300px"><button class="b pri sm">Subir todos</button>' +
+        '<span class="small mut">La carpeta se toma del nombre del archivo (1 CARTA, 2 VERIF, 3 VIABILIDAD, 4 DOC TÉCNICO, 5 PRESUPUESTO, 6 MGA, 7 ANEXOS) y la vigencia también si el nombre la trae (102500-2027).</span></form>' : '') +
+      '<div id="acdocmsg"></div>';
     el.querySelectorAll('form[data-carpeta]').forEach((f) => { f.onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(f); fd.append('vigencia', String(D.vigencia)); fd.append('carpeta', f.dataset.carpeta);
       try { await api('/api/proyectos/' + pid + '/documentos', { method: 'POST', form: fd }); acDocumentos(pid, editable); }
       catch (er) { msg(document.getElementById('acdocmsg'), 'bad', er.message); }
     }; });
+    const lote = document.getElementById('doclote');
+    if (lote) lote.onsubmit = async (e) => {
+      e.preventDefault(); const fd = new FormData(lote); fd.append('proyecto', String(pid)); fd.append('vigencia', String(D.vigencia));
+      try { const r = await api('/api/documentos/lote', { method: 'POST', form: fd }); await acDocumentos(pid, editable); mostrarLote(document.getElementById('acdocmsg'), r); }
+      catch (er) { msg(document.getElementById('acdocmsg'), 'bad', er.message); }
+    };
     el.querySelectorAll('[data-docq]').forEach((b) => { b.onclick = async () => {
       if (!confirm('¿Quitar este documento? Queda registrado en la auditoría.')) return;
       try { await api('/api/documentos/' + b.dataset.docq + '/quitar', { method: 'POST' }); acDocumentos(pid, editable); } catch (er) { msg(document.getElementById('acdocmsg'), 'bad', er.message); }

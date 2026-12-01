@@ -306,3 +306,32 @@ test('documentos del trámite por vigencia en las carpetas de SAP (1 Carta … 7
     assert.deepEqual(acc, ['documento.cargado', 'documento.quitado']);
   } finally { await fin(); }
 });
+
+test('carga masiva de documentos: carpeta, proyecto (PI) y vigencia salen del nombre del archivo', async () => {
+  const { app, sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    await fo.post('/api/proyectos/' + p.id, { codigoPi: 'PI32-102500' });
+    const login = await app.inject({ method: 'POST', url: '/api/login', payload: { email: 'formulador@demo.test', password: (await import('../scripts/seed-demo.js')).DEMO_PASSWORD } });
+    const cookie = login.headers['set-cookie'].split(';')[0];
+    const yo = (await app.inject({ url: '/api/yo', headers: { cookie } })).json();
+    const b = '----bpl' + Math.random().toString(16).slice(2);
+    const parte = (n, txt) => Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="archivo"; filename="${n}"\r\n\r\n${txt}\r\n`);
+    const payload = Buffer.concat([Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="vigencia"\r\n\r\n2026\r\n`),
+      parte('1 CARTA 102500-2027.pdf', '%PDF carta'), parte('2 VERIF REQ 102500-2027.pdf', '%PDF verif'), parte('4. DOC TECNICO PI32-102500.pdf', '%PDF doc'),
+      parte('6 MGA 999999-2027.pdf', '%PDF otro'), parte('notas.txt', 'sin PI'), Buffer.from(`--${b}--\r\n`)]);
+    const r = await app.inject({ method: 'POST', url: '/api/documentos/lote', headers: { cookie, 'x-csrf': yo.csrf, 'content-type': 'multipart/form-data; boundary=' + b }, payload });
+    assert.equal(r.statusCode, 200, r.body);
+    const j = r.json();
+    assert.equal(j.cargados, 3);
+    assert.equal(j.rechazados, 2);
+    const doc = j.resultados.find((x) => x.archivo.startsWith('4.'));
+    assert.equal(doc.carpeta, 4);
+    assert.equal(doc.vigencia, 2026);   // el nombre no trae vigencia: se usa la del formulario
+    const L27 = (await fo.get('/api/proyectos/' + p.id + '/documentos?vigencia=2027')).json();
+    assert.equal(L27.carpetas[0].documentos.length, 1);
+    assert.equal(L27.carpetas[1].documentos.length, 1);
+    assert.match(j.resultados.find((x) => x.archivo.startsWith('6')).error, /999999/);
+  } finally { await fin(); }
+});
