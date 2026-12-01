@@ -25,6 +25,13 @@
 - #13 Tablero CUIPO + PIIP + SisPT.
 - Piloto con 1–3 municipios.
 
+## Fase 5 — Formulación de planes de desarrollo
+- #14 Formular el plan (diagnóstico, parte estratégica, plan plurianual de inversiones, participación, trámite CTP → Concejo/Asamblea) y cargarlo al banco ya aprobado.
+- **Fecha límite:** listo a finales de 2027, para los mandatarios que se posesionan en enero de 2028.
+
+## El ciclo completo del producto
+Plan de desarrollo → proyectos (registro y actualización) → plan de acción y PAA → contratación con IA → ejecución vs PIIP → seguimiento y rendición (SisPT, CUIPO) → ajustes al plan.
+
 ## Lo que entrega el dueño del producto
 | Para | Entrega |
 |---|---|
@@ -33,6 +40,7 @@
 | #9 SECOP | PC encendido con Node 18+ para la primera descarga real |
 | #10 Cerebro | Un manual de contratación real y 30–50 contratos modelo por tipo |
 | #13 Tablero | Muestras reales de CUIPO y SisPT |
+| #14 Planes | Un plan de desarrollo aprobado de ejemplo y la metodología del DNP vigente |
 | Venta | Validar precios con 3–5 jefes de planeación |
 
 ## Documentos de referencia
