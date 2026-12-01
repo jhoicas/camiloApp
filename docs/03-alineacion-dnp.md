@@ -61,6 +61,17 @@ El banco debe hablar el mismo idioma que el DNP: ciclo del proyecto, cadena de v
 5. **Conciliación automática:** cuando se sube el export de PIIP del mes, el banco compara por `ActividadId` el costo vigente y el obligado contra sus propios datos. Muestra las diferencias (en pesos y en %) y marca el proyecto como `conciliado` o `con_diferencias`. Así se detecta lo que quedó mal digitado en PIIP o lo que cambió en SAP después de rendir.
 6. **Plazo:** el decreto exige reporte mensual del mes anterior. El inicio del banco debería mostrar el semáforo de rendición del mes (cuántos proyectos están listos, rendidos o con diferencias) y avisar antes del corte.
 
+**El banco se actualiza solo con los reportes de otros sistemas (SAP, V6, PIIP).** El principio es que nadie digita lo que ya existe en otro sistema: se descarga el reporte de ese sistema y se sube. El flujo va en los dos sentidos: lo que se descarga de PIIP también actualiza el banco.
+
+- **Un adaptador por sistema y por reporte** (`src/fuentes/<sistema>-<reporte>.js`), todos con la misma salida: un modelo canónico de *movimientos* `{bpin, piip_ids?, producto, actividad, fuente/fondo, pep?, rubro?, vigencia, mes, definitivo, compromisos, obligaciones, pagos, avance_fisico?, origen}`. Hoy esta lógica está repartida entre `importar.js`, `cadena.js`, `rubros.js`, `presupuesto.js` y `piipfichas.js`. Conviene llevarla a esa interfaz común antes de agregar más formatos.
+  - SAP Z080 (gobernación) y el cruce Z080 vs. PIIP: ya existen.
+  - PIIP «Proyecto seguimiento actividades acumulado»: ya existe. Pasaría a **actualizar también** la ficha (IDs, costo vigente, meta y avance del indicador), no solo el tablero.
+  - **V6**: pendiente. Hace falta una muestra real del reporte para escribir el adaptador.
+  - Formatos que no se conocen todavía: un **asistente de mapeo de columnas** por entidad (qué columna es el BPIN, cuál el fondo, cuál la obligación…), guardado como plantilla y reutilizable cada mes.
+- **Reglas de precedencia** cuando dos fuentes traen el mismo dato del mismo mes: el sistema financiero (SAP/V6) manda en lo financiero; PIIP manda en sus IDs, en la meta y en el avance del indicador ya rendido; lo manual solo llena vacíos y queda marcado. Cada valor guarda su `origen`, como ya ocurre con `fuente_ejecucion.origen`.
+- **Idempotencia:** subir dos veces el mismo archivo no duplica nada (el SHA-256 ya se guarda), y subir una versión corregida del mes reemplaza el corte con su rastro en la auditoría.
+- **Vista previa obligatoria** antes de guardar, que ya existe en dos pasos: filas leídas, proyectos afectados, qué cambia frente al banco y avisos (BPIN sin ficha, actividad sin emparejar, mes ya cargado).
+
 **Fórmulas** (las mismas del seguimiento PIIP/SPI, para que los porcentajes coincidan con lo que ve el DNP):
 - % avance financiero = obligaciones / apropiación vigente × 100.
 - % avance físico del proyecto = Σ (avance del indicador / meta vigente × peso), con peso del producto = costo de sus actividades / costo total del proyecto.
