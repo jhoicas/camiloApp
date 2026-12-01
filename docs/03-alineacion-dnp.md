@@ -72,6 +72,19 @@ El banco debe hablar el mismo idioma que el DNP: ciclo del proyecto, cadena de v
 - **Idempotencia:** subir dos veces el mismo archivo no duplica nada (el SHA-256 ya se guarda), y subir una versión corregida del mes reemplaza el corte con su rastro en la auditoría.
 - **Vista previa obligatoria** antes de guardar, que ya existe en dos pasos: filas leídas, proyectos afectados, qué cambia frente al banco y avisos (BPIN sin ficha, actividad sin emparejar, mes ya cargado).
 
+**SisPT (Sistema de Planeación Territorial del DNP) y CUIPO: los otros dos lados del triángulo.** El DNP mide la **eficacia del plan de desarrollo** (avance físico ponderado) cruzando lo que la entidad reporta en **SisPT** (el plan y sus metas de producto), en **PIIP** (los proyectos) y en **CUIPO** (la ejecución presupuestal reportada por CHIP). Por eso el banco debe quedar consistente con los tres:
+
+| Sistema | Qué contiene | Rol en el banco |
+|---|---|---|
+| **SisPT** (sispt.dnp.gov.co) | El PDT formulado (líneas, programas, metas de resultado y de producto, indicadores, vínculo con el PND) y su seguimiento, con cargues masivos | **Entrada:** importar la estructura del plan desde el export de SisPT para armar el árbol del plan (§4) con los mismos códigos de meta. **Salida:** generar el avance de las metas de producto en la plantilla de cargue masivo de SisPT, calculado desde los proyectos homologados. |
+| **PIIP** | Proyectos (BPIN), productos, actividades, indicadores y seguimiento mensual | Entrada y salida, como se describe arriba. |
+| **CUIPO** (CHIP) | Ejecución presupuestal de ingresos y gastos, codificada en CCPET, con fuente, programa MGA y BPIN | **Entrada:** adaptador para el reporte CUIPO de gastos de inversión. **Validación:** comparar CUIPO contra SAP/V6 y contra PIIP por BPIN y fuente; las diferencias afectan directamente la medición de eficacia. El banco ya guarda la cuenta CCPET en `actividad_fuentes`. |
+
+Consecuencias para el modelo:
+- El código de cada meta de producto en el árbol del plan debe ser **el mismo de SisPT**, y el producto MGA homologado el mismo de PIIP. Esa llave doble es la que permite que la eficacia calculada en el banco coincida con la del DNP.
+- El inicio debería mostrar, por meta y por entidad, si los tres sistemas cuadran: avance en SisPT, proyectos y ejecución en PIIP, y presupuesto en CUIPO.
+- Hacen falta muestras reales de los exports y las plantillas de cargue masivo de SisPT y CUIPO para escribir los adaptadores. Los formatos no están documentados públicamente en detalle, así que no conviene suponerlos.
+
 **Fórmulas** (las mismas del seguimiento PIIP/SPI, para que los porcentajes coincidan con lo que ve el DNP):
 - % avance financiero = obligaciones / apropiación vigente × 100.
 - % avance físico del proyecto = Σ (avance del indicador / meta vigente × peso), con peso del producto = costo de sus actividades / costo total del proyecto.
@@ -280,3 +293,4 @@ Cada punto debe llegar con su migración en `db.js` (idempotente, como las actua
 - Decreto 1082 de 2015, Parte 2, Título 1 (contratación): art. 2.2.1.1.1.4.1 y ss. (PAA), 2.2.1.1.1.6.1 (análisis del sector), 2.2.1.1.2.1.1 (estudios y documentos previos).
 - Ley 2022 de 2020 y resoluciones de Documentos Tipo de Colombia Compra Eficiente (verificar las versiones vigentes antes de cada implementación).
 - Ley 152 de 1994, art. 29 (plan indicativo) y art. 41 (planes de acción territoriales); DNP, KITfinanciero, *Plan Indicativo*.
+- DNP, Sistema de Planeación Territorial (SisPT): <https://sispt.dnp.gov.co> · Metodología de eficacia de los PDT (julio de 2026), que usa SisPT, PIIP y CUIPO: <https://dnp.gov.co/Prensa_/Noticias/Paginas/dnp-metodologia-eficacia-pdt.aspx>
