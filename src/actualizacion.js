@@ -166,7 +166,9 @@ export function vista(db, ctx, id, vigenciaPedida) {
   const objetivos = [...grupos].map(([texto, productos], i) => ({ n: i + 1, texto, productos }));
   const costo = objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.costoActividades, 0), 0);
   return {
-    proyecto: { id: p.id, bpin: p.bpin, codigoPi: p.codigo_pi || '', nombre: p.nombre, objetivo: p.objetivo, dependencia: p.dependencia, estado: p.estado,
+    proyecto: { id: p.id, bpin: p.bpin, codigoPi: p.codigo_pi || '', codigoBanco: p.codigo_banco || '', nombre: p.nombre, objetivo: p.objetivo, dependencia: p.dependencia, estado: p.estado,
+      sector: p.sector, territorio: p.territorio, responsable: p.responsable, pobAfectada: p.pob_afectada, pobObjetivo: p.pob_objetivo,
+      arbol: (() => { try { return p.arbol_json ? JSON.parse(p.arbol_json) : null; } catch { return null; } })(),
       costoTotal: p.costo_total, costoActividades: costo, actualizadoEn: p.actualizado_en },
     objetivos, etapas: ETAPAS, camposTarea: Object.keys(CAMPOS_TAREA), vigencia, vigencias: cuatrienio(vigencia),
     definitivo: objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.definitivo, 0), 0),
