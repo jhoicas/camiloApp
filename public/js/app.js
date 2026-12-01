@@ -58,7 +58,7 @@
     { id: 'actualizacion', t: 'Registro y actualización', ic: '✎', p: 'proyecto.ver', f: () => vActualizacion() },
     { id: 'pdm', t: 'Plan de desarrollo', ic: '◎', p: 'pdm.ver', f: vPdm },
     { id: 'fuentes', t: 'Fuentes', ic: '$', p: 'pdm.ver', f: vFuentes },
-    { id: 'piip', t: 'Seguimiento', ic: '↗', p: 'piip.ver', f: vPiip },
+    { id: 'piip', t: 'Ejecución vs PIIP', ic: '↗', p: 'piip.ver', f: vPiip },
     { id: 'contratacion', t: 'Contratación', ic: '§', p: 'proyecto.ver', f: vContratacion },
     { id: 'informes', t: 'Informes', ic: '≡', p: 'pdm.ver', f: vInformes },
     { id: 'importar', t: 'Cargar datos', ic: '⇪', p: ['pdm.importar', 'piip.importar', 'ejecucion.importar'], f: vImportar },
@@ -177,16 +177,57 @@
     document.getElementById('filtro').oninput = (e) => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#tm tr').forEach((tr) => { tr.hidden = q && !tr.dataset.q.includes(q); }); };
   }
 
+  // Ejecución vs PIIP: compromisos, obligaciones y pagos de la ejecución presupuestal (SAP, rubros, presupuesto) frente a lo rendido en PIIP
   async function vPiip(periodo) {
-    const { piip } = await api('/api/piip' + (periodo ? '?periodo=' + encodeURIComponent(periodo) : ''));
-    if (!piip) { $main.innerHTML = head('Seguimiento', 'Seguimiento PIIP por BPIN') + vacio('reportes PIIP'); return enlazarVacio(); }
-    $main.innerHTML = head('Seguimiento', 'Seguimiento PIIP por BPIN') + '<div class="row"><label style="margin:0">Mes <select id="per" style="display:inline-block;width:auto">' +
-      piip.periodos.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === piip.periodo ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' +
-      '<span class="small mut">Corte: ' + esc(piip.corte || '—') + ' · Archivo: ' + esc(piip.archivo) + (piip.mesAnterior ? '' : ' · No hay mes anterior cargado: no se calcula lo obligado en el mes') + '</span></div>' +
-      '<div class="tw"><table><thead><tr><th>BPIN</th><th>Proyecto</th><th>Sector</th><th class="n">Costo vigente</th><th class="n">Obligado</th><th class="n">Obligado en el mes</th><th>Financiero</th><th>Físico</th></tr></thead><tbody>' +
-      piip.bpins.map((b) => '<tr><td>' + esc(b.b) + '</td><td>' + esc(b.n) + '</td><td>' + esc(b.s) + '</td><td class="n">' + money(b.vig) + '</td><td class="n">' + money(b.obl) + '</td><td class="n">' + (b.mes == null ? '—' : money(b.mes)) + '</td><td>' + bar(b.pct) + '</td><td>' + bar(b.fis) + '</td></tr>').join('') +
-      '</tbody></table></div>';
-    document.getElementById('per').onchange = (e) => vPiip(e.target.value);
+    const [{ piip }, E] = await Promise.all([api('/api/piip' + (periodo ? '?periodo=' + encodeURIComponent(periodo) : '')), api('/api/ejecucion-piip?vigencia=' + VIG)]);
+    const R = E.resumen;
+    const dif = (d) => d == null ? '<span class="mut">—</span>' : Math.abs(d) < 1 ? '<span class="pill ok">Cuadra</span>' : '<span class="pill bad">' + (d > 0 ? '+' : '') + money(d) + '</span>';
+    const EST = { cuadra: '<span class="pill ok">Cuadra</span>', con_diferencias: '<span class="pill bad">Con diferencias</span>', sin_piip: '<span class="pill na">No está en PIIP</span>' };
+    // Detalle de un proyecto: (1) por fuente, acumulado mes a mes; (2) por actividad, solo obligaciones acumuladas; (3) avance físico de la meta
+    const num1 = (n) => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+    const detalle = (p) => {
+      const meses = [...new Set(p.fuentes.flatMap((f) => Object.keys(f.meses).map(Number)))].sort((x, y) => x - y);
+      const tFuentes = !p.fuentes.length ? '<p class="small mut">Aún no hay ejecución presupuestal cargada para este proyecto en ' + E.vigencia + '.</p>'
+        : p.fuentes.map((f) => '<div class="small" style="margin:6px 0 2px"><b>' + esc(f.nombre || f.codigo) + '</b>' + (f.nombre && f.codigo ? ' <span class="mut">· ' + esc(f.codigo) + '</span>' : '') + '</div>' +
+          '<div class="tw"><table><thead><tr><th>Acumulado a</th>' + meses.map((m) => '<th class="n">' + esc(MESES[m - 1].slice(0, 3)) + '</th>').join('') + '</tr></thead><tbody>' +
+          [['compromisos', 'Compromisos'], ['obligaciones', 'Obligaciones'], ['pagos', 'Pagos']].map(([k, t]) => '<tr><td>' + t + '</td>' + meses.map((m) => '<td class="n">' + short((f.meses[m] || {})[k] ?? null) + '</td>').join('') + '</tr>').join('') +
+          '</tbody></table></div>').join('');
+      const tActs = '<div class="tw"><table><thead><tr><th>Producto · actividad</th><th class="n">Costo vigente</th><th class="n">Obligado acumulado banco</th><th class="n">Obligado acumulado PIIP</th><th class="n">Diferencia</th><th class="n">% obligado</th></tr></thead><tbody>' +
+        p.actividades.map((a) => '<tr><td class="small"><span class="mut">' + esc(a.producto.slice(0, 70)) + '</span><br>' + esc(a.nombre) + (a.piipId ? ' <span class="mut">· PIIP ' + esc(a.piipId) + '</span>' : '') + '</td>' +
+          '<td class="n">' + money(a.costoVigente) + '</td><td class="n">' + money(a.obligadoBanco) + '</td><td class="n">' + (a.enPiip ? money(a.obligadoPiip) : EST.sin_piip) + '</td><td class="n">' + dif(a.diferencia) + '</td>' +
+          '<td>' + bar(a.costoVigente ? Math.min(1, (a.obligadoPiip ?? a.obligadoBanco ?? 0) / a.costoVigente) : null) + '</td></tr>').join('') + '</tbody></table></div>';
+      const tProd = '<div class="tw"><table><thead><tr><th>Producto (meta)</th><th class="n">Meta</th><th>Avance físico banco</th><th class="n">Meta avanzada banco</th><th>Avance físico PIIP</th><th class="n">Meta avanzada PIIP</th></tr></thead><tbody>' +
+        p.productos.map((x) => '<tr><td class="small">' + (x.codigoCatalogo ? '<span class="pill">Producto ' + esc(x.codigoCatalogo) + '</span> ' : '') + esc(x.nombre) + (x.metaPlan ? '<br><span class="mut">Meta del plan: ' + esc(x.metaPlan.slice(0, 90)) + '</span>' : '<br><span class="pill warn">Sin homologar</span>') + '</td>' +
+          '<td class="n">' + num1(x.meta) + ' ' + esc(x.unidad || '') + '</td><td>' + bar(x.avanceFisicoBanco) + '</td><td class="n">' + num1(x.metaAvanzadaBanco) + '</td><td>' + bar(x.avanceFisicoPiip, true) + '</td><td class="n">' + num1(x.metaAvanzadaPiip) + '</td></tr>').join('') + '</tbody></table></div>';
+      return '<tr data-hijo><td colspan="11" style="background:var(--sunk)"><div style="display:grid;gap:14px;padding:6px 2px">' +
+        '<div><span class="lab">1 · Por fuente: compromisos, obligaciones y pagos acumulados mes a mes (ejecución presupuestal)</span>' + tFuentes + '</div>' +
+        '<div><span class="lab">2 · Por actividad: obligaciones acumuladas, banco frente a PIIP</span>' + tActs + '</div>' +
+        '<div><span class="lab">3 · Avance físico de la meta = obligaciones acumuladas ÷ costo vigente de sus actividades</span>' + tProd + '</div></div></td></tr>';
+    };
+    $main.innerHTML = head('Ejecución vs PIIP', 'Ejecución presupuestal frente a lo rendido en PIIP',
+      'Seguimiento de que se esté rindiendo la información: por <b>fuente</b>, compromisos, obligaciones y pagos acumulados mes a mes; por <b>actividad</b>, solo las obligaciones acumuladas, que son las que mueven la meta y dan el <b>avance físico</b>. Salen de la ejecución presupuestal (SAP Z080, egresos por rubro, presupuesto detallado) y del reporte PIIP «Proyecto seguimiento actividades acumulado», subidos como Excel en <b>Cargar datos</b>. Vigencia ' + E.vigencia + '.') +
+      '<div class="msg ' + (!E.periodoPiip ? 'warn' : R.conDiferencias ? 'bad' : 'ok') + '">' + (E.periodoPiip
+        ? 'Reporte PIIP ' + esc(E.periodoPiip) + ': ' + R.cuadran + ' proyecto(s) cuadran, ' + R.conDiferencias + ' con diferencias y ' + R.sinPiip + ' no están en PIIP.'
+        : 'Aún no se ha cargado el reporte PIIP: sin él no hay comparativo.') + '</div>' +
+      '<div class="tw"><table><thead><tr><th>PI / BPIN</th><th>Proyecto</th><th class="n">Definitivo banco</th><th class="n">Costo vigente PIIP</th><th class="n">Diferencia</th><th class="n">Compromisos</th><th class="n">Obligaciones banco</th><th class="n">Obligado PIIP</th><th class="n">Diferencia</th><th class="n">Pagos</th><th>Estado</th></tr></thead><tbody id="evp">' +
+      (E.proyectos.map((p) => '<tr data-p="' + p.id + '" style="cursor:pointer" title="Ver actividades"><td class="small">' + esc(p.codigoPi || '—') + '<br><span class="mut">' + esc(p.bpin || 'sin BPIN') + '</span></td><td><b>' + esc(p.nombre) + '</b>' +
+        (p.actividadesConDiferencias ? '<br><span class="small mut">' + p.actividadesConDiferencias + ' actividad(es) con diferencias · clic para ver</span>' : '<br><span class="small mut">Clic para ver actividades</span>') + '</td>' +
+        '<td class="n">' + money(p.definitivo) + '</td><td class="n">' + money(p.piipVigente) + '</td><td class="n">' + dif(p.difDefinitivo) + '</td><td class="n">' + money(p.compromisos) + '</td>' +
+        '<td class="n">' + money(p.obligaciones) + '</td><td class="n">' + money(p.piipObligado) + '</td><td class="n">' + dif(p.difObligaciones) + '</td><td class="n">' + money(p.pagos) + '</td><td>' + EST[p.estado] + '</td></tr>').join('') ||
+        '<tr><td colspan="11" class="mut">No hay proyectos registrados.</td></tr>') + '</tbody></table></div>' +
+      (piip ? '<section class="card"><h2>Reporte PIIP por BPIN</h2><div class="row"><label style="margin:0">Mes <select id="per" style="display:inline-block;width:auto">' +
+        piip.periodos.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === piip.periodo ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' +
+        '<span class="small mut">Corte: ' + esc(piip.corte || '—') + ' · Archivo: ' + esc(piip.archivo) + (piip.mesAnterior ? '' : ' · No hay mes anterior cargado: no se calcula lo obligado en el mes') + '</span></div>' +
+        '<div class="tw"><table><thead><tr><th>BPIN</th><th>Proyecto</th><th>Sector</th><th class="n">Costo vigente</th><th class="n">Obligado</th><th class="n">Obligado en el mes</th><th>Financiero</th><th>Físico</th></tr></thead><tbody>' +
+        piip.bpins.map((b) => '<tr><td>' + esc(b.b) + '</td><td>' + esc(b.n) + '</td><td>' + esc(b.s) + '</td><td class="n">' + money(b.vig) + '</td><td class="n">' + money(b.obl) + '</td><td class="n">' + (b.mes == null ? '—' : money(b.mes)) + '</td><td>' + bar(b.pct) + '</td><td>' + bar(b.fis) + '</td></tr>').join('') +
+        '</tbody></table></div></section>' : '');
+    const sel = document.getElementById('per'); if (sel) sel.onchange = (e) => vPiip(e.target.value);
+    document.getElementById('evp').onclick = (e) => {
+      const tr = e.target.closest('tr[data-p]'); if (!tr) return;
+      if (tr.nextElementSibling && tr.nextElementSibling.hasAttribute('data-hijo')) { while (tr.nextElementSibling && tr.nextElementSibling.hasAttribute('data-hijo')) tr.nextElementSibling.remove(); return; }
+      const p = E.proyectos.find((x) => x.id === Number(tr.dataset.p));
+      tr.insertAdjacentHTML('afterend', detalle(p));
+    };
   }
 
   function vImportar() {
@@ -855,7 +896,7 @@
     const P = V.proyecto, R = V.resumen, ed = V.editable, fed = V.fuentesEditables;
     const btn = (acc, txt, data, cls) => '<button type="button" class="b sm ' + (cls || 'ghost') + '" data-acc="' + acc + '"' + Object.entries(data || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('') + '>' + txt + '</button>';
     const kpi = (t, v, s, warn) => '<div class="kpi' + (warn ? ' warn' : '') + '"><span>' + t + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
-    const COLS = 8;
+    const COLS = 6;
     // Producto MGA a la izquierda y, a su lado, la meta del plan de desarrollo que homologa (código de producto + texto), para que se sepa a qué meta aporta
     const bloqueMeta = (x) => {
       const m = x.metaPlan;
@@ -881,25 +922,28 @@
       '<div class="row" style="margin-top:8px">' + (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
       (V.homologable && V.planCargado ? btn('homologar', x.metaPlan ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') +
       (ed && x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div></td></tr>';
+    // Ficha de la tarea en SAP («Datos Plan de Desarrollo»): lo que falta se marca, como en la revisión «Completar los campos de información»
+    const NA = (v) => v && !/^(no aplica|n\/a)$/i.test(v);
+    const datosSap = (a) => { const S = a.sap || {};
+      return [S.sapNumero ? 'SAP ' + esc(S.sapNumero.replace(/^0+/, '')) + (S.sapClasificacion ? ' · Nº ' + esc(S.sapClasificacion) : '') : '',
+        S.ccpet ? 'CCPET ' + esc(S.ccpet) : '', S.tipoGasto ? esc(S.tipoGasto) : '', S.politicaPublica ? 'Política pública ' + esc(S.politicaPublica) : '',
+        S.gastoSocial ? 'Gasto social ' + esc(S.gastoSocial) : '', S.tipoInversion ? esc(S.tipoInversion) : '',
+        NA(S.presupuestoParticipativo) ? 'Presupuesto participativo ' + esc(S.presupuestoParticipativo) : '', NA(S.pasivoExigible) ? 'Pasivo exigible ' + esc(S.pasivoExigible) : '',
+        ...['01', '02', '03', '04', '05'].map((n) => NA(S['trazador' + n]) ? 'Trazador ' + n + ': ' + esc(S['trazador' + n]) : ''),
+        S.fechaInicio || S.fechaFin ? esc(S.fechaInicio || '…') + ' → ' + esc(S.fechaFin || '…') : '', S.sapStatus ? 'Status ' + esc(S.sapStatus) : ''].filter(Boolean).join(' · '); };
     const filasActividad = (x, a) => {
-      const acciones = (ed ? btn('act-editar', 'Editar', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + (fed ? btn('fte-nueva', '+ Fuente', { aid: a.id }) : '');
-      const nom = (i) => i === 0 ? '<b>' + esc(a.nombre) + '</b>' + (a.enMga ? '' : ' <span class="pill na">Banco</span>') + '<div class="small mut">Costo de la actividad ' + money(a.costo) + '</div>' : '<span class="mut small">↳ misma actividad, otra fuente</span>';
-      if (!a.fuentes.length) return '<tr><td>' + nom(0) + '</td><td class="small">' + esc(a.etapa || '—') + '</td><td><span class="pill warn">Sin fuente</span></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td><div class="row">' + acciones + '</div></td></tr>';
-      const C = a.comparativo;
-      const celdaDif = (d) => d == null ? '<span class="mut">—</span>' : Math.abs(d) < 1 ? '<span class="pill ok">Cuadra</span>' : '<span class="pill bad">' + (d > 0 ? '+' : '') + money(d) + '</span>';
-      const filaPiip = !a.piip ? '<tr><td colspan="' + COLS + '" class="small mut" style="padding-top:0">↳ Comparativo con PIIP: la actividad no está en el reporte PIIP cargado.</td></tr>'
-        : '<tr><td class="small"><span class="lab">↳ Comparativo con PIIP</span>' + (a.piip.id ? '<br><span class="mut">Actividad PIIP ' + esc(a.piip.id) + '</span>' : '') + '</td><td></td>' +
-          '<td class="small"><b>Rendido en PIIP</b><br><span class="mut">Banco − PIIP</span></td>' +
-          '<td class="n small">' + money(a.piip.vigente) + '<br>' + celdaDif(C && C.definitivo) + '</td><td class="n small mut">—</td>' +
-          '<td class="n small">' + money(a.piip.obligado) + '<br>' + celdaDif(C && C.obligaciones) + '</td><td class="n small mut">—</td><td></td></tr>';
-      return a.fuentes.map((f, i) => '<tr><td>' + nom(i) + '</td><td class="small">' + (i === 0 ? esc(a.etapa || '—') : '') + '</td><td class="small"><b>' + esc(f.nombre || f.codigo) + '</b>' + (f.nombre && f.codigo ? '<br><span class="mut">' + esc(f.codigo) + '</span>' : '') +
+      const acciones = (ed ? btn('act-editar', 'Editar actividad', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + (fed ? btn('fte-nueva', '+ Fondo', { aid: a.id }) : '');
+      const falt = a.faltantes.length ? '<div class="small" style="margin-top:4px"><span class="pill warn">Por completar</span> ' + a.faltantes.map(esc).join(', ') + '</div>' : '<div class="small"><span class="pill ok">Ficha SAP completa</span></div>';
+      const nom = (i) => i === 0 ? '<b>' + esc(a.nombre) + '</b>' + (a.enMga ? '' : ' <span class="pill na">Banco</span>') + '<div class="small">Costo actividad <b>' + money(a.costo) + '</b></div>' : '<span class="mut small">↳ misma actividad, otro fondo</span>';
+      const sap = (i) => i === 0 ? '<span class="small">' + (datosSap(a) || '<span class="mut">Sin datos de SAP</span>') + '</span>' + falt : '';
+      if (!a.fuentes.length) return '<tr><td>' + nom(0) + '</td><td class="small">' + esc(a.etapa || '—') + '</td><td><span class="pill warn">Sin fondo</span></td><td class="n">—</td><td>' + sap(0) + '</td><td><div class="row">' + acciones + '</div></td></tr>';
+      return a.fuentes.map((f, i) => '<tr><td>' + nom(i) + '</td><td class="small">' + (i === 0 ? esc(a.etapa || '—') : '') + '</td><td class="small"><b>' + esc(f.nombre || f.codigo) + '</b>' + (f.nombre && f.codigo ? '<br><span class="mut">Fondo ' + esc(f.codigo) + '</span>' : '') +
         (f.pep ? '<br><span class="mut">PEP ' + esc(f.pep) + '</span>' : '') + '</td><td class="n">' + money(f.definitivo) + (f.origen ? '<div class="small mut">' + esc(origenTxt(f.origen)) + '</div>' : '') +
-        '</td><td class="n">' + money(f.compromisos) + '</td><td class="n">' + money(f.obligaciones) + '</td><td class="n">' + money(f.pagos) + (f.mes ? '<div class="small mut">Corte ' + esc(MESES[f.mes - 1]) + '</div>' : '') +
-        '</td><td><div class="row">' + (fed ? btn('fte-editar', 'Editar fuente', { fid: f.id, aid: a.id }) : '') + (i === 0 ? acciones : '') + '</div></td></tr>').join('') + filaPiip;
+        '</td><td>' + sap(i) + '</td><td><div class="row">' + (fed ? btn('fte-editar', 'Editar fondo', { fid: f.id, aid: a.id }) : '') + (i === 0 ? acciones : '') + '</div></td></tr>').join('');
     };
     const bloqueObjetivo = (o) => '<section class="card"><div class="row spread"><div><span class="lab">Objetivo específico ' + o.n + '</span><h2 style="margin:2px 0 0">' + (o.texto ? esc(o.texto) : '<span class="mut">Sin objetivo específico</span>') + '</h2></div>' +
       (ed ? '<div class="row">' + btn('obj-editar', o.texto ? 'Editar' : 'Asignar objetivo', { obj: o.n }) + btn('prod-nuevo', '+ Producto', { obj: o.n }) + '</div>' : '') + '</div>' +
-      '<div class="tw"><table><thead><tr><th>Actividad</th><th>Etapa</th><th>Fuente</th><th class="n">Definitivo ' + AC.vig + '</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th></th></tr></thead><tbody>' +
+      '<div class="tw"><table><thead><tr><th>Actividad</th><th>Etapa</th><th>Fondo (fuente)</th><th class="n">Definitivo ' + AC.vig + '</th><th>Datos plan de desarrollo (SAP)</th><th></th></tr></thead><tbody>' +
       o.productos.map((x) => filaProducto(x) + (x.actividades.length ? x.actividades.map((a) => filasActividad(x, a)).join('') : '<tr><td colspan="' + COLS + '" class="mut small">Este producto aún no tiene actividades.</td></tr>')).join('') +
       '</tbody></table></div></section>';
     $main.innerHTML = head('Registro y actualización de proyectos', P.nombre, (P.codigoPi ? 'PI ' + esc(P.codigoPi) + ' · ' : '') + [P.bpin ? 'BPIN ' + esc(P.bpin) : '', esc(P.dependencia || ''), esc(P.estado)].filter(Boolean).join(' · '),
@@ -907,11 +951,8 @@
       '<div id="acmsg"></div>' +
       '<div class="kpis">' + kpi('Objetivos específicos', R.objetivos, R.sinObjetivoEspecifico ? R.sinObjetivoEspecifico + ' producto(s) sin objetivo' : '', R.sinObjetivoEspecifico) +
         kpi('Productos (metas)', R.productos, R.productosSinMeta ? R.productosSinMeta + ' sin meta' : (R.productosSinActividades ? R.productosSinActividades + ' sin actividades' : ''), R.productosSinMeta || R.productosSinActividades) +
-        kpi('Actividades', R.actividades, R.actividadesSinFuente ? R.actividadesSinFuente + ' sin fuente' : 'Todas con fuente', R.actividadesSinFuente) +
+        kpi('Actividades', R.actividades, R.actividadesIncompletasSap ? R.actividadesIncompletasSap + ' con la ficha SAP incompleta' : 'Fichas SAP completas', R.actividadesIncompletasSap) +
         kpi('Definitivo ' + AC.vig, short(V.definitivo), 'Costo MGA ' + short(P.costoActividades)) + '</div>' +
-      '<div class="msg ' + (!R.piip.periodo ? 'warn' : R.piip.conDiferencias ? 'bad' : 'ok') + '" style="margin-top:12px">' + (R.piip.periodo
-        ? 'Comparativo con PIIP (reporte ' + esc(R.piip.periodo) + '): ' + R.piip.conPiip + ' actividad(es) comparadas, ' + (R.piip.conDiferencias ? R.piip.conDiferencias + ' con diferencias entre lo rendido en PIIP y la ejecución presupuestal del banco' : 'todas cuadran') + (R.piip.sinPiip ? '; ' + R.piip.sinPiip + ' no aparecen en PIIP' : '') + '.'
-        : 'Aún no se ha cargado el reporte PIIP «Proyecto seguimiento actividades acumulado»: sin él no hay comparativo de lo rendido.') + '</div>' +
       (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
       '<section class="card"><div class="row spread"><div><span class="lab">Nombre del proyecto</span><h2 style="margin:2px 0 8px">' + esc(P.nombre) + '</h2><span class="lab">Objetivo general</span><p style="margin:2px 0 0">' +
         (P.objetivo ? esc(P.objetivo) : '<span class="pill warn">Sin objetivo general</span>') + '</p></div>' + (ed ? btn('proy-editar', 'Editar') : '') + '</div><div id="acform-proy"></div></section>' +
@@ -953,6 +994,20 @@
       { k: 'unidad', l: 'Unidad de medida', v: x && x.unidad, max: 160 },
       { k: 'indicador', l: 'Indicador de producto', v: x && x.indicador, max: 400 },
     ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
+    // Campos de la pestaña «Datos Plan de Desarrollo» y «Datos básicos» de la tarea en SAP
+    const camposSap = (S) => [
+      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, ayuda: 'Ej.: 2320202009' },
+      { k: 'politicaPublica', l: 'Política pública línea estratégica', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: S.politicaPublica },
+      { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
+      { k: 'gastoSocial', l: 'Gasto social', v: S.gastoSocial, max: 60 },
+      { k: 'tipoInversion', l: 'Tipo', v: S.tipoInversion || 'Inversión', max: 60 },
+      { k: 'presupuestoParticipativo', l: 'Presupuesto participativo', v: S.presupuestoParticipativo || 'N/A', max: 60 },
+      { k: 'pasivoExigible', l: 'Pasivo exigible vigencia expirada', v: S.pasivoExigible || 'No aplica', max: 60 },
+      ...['01', '02', '03', '04', '05'].map((n) => ({ k: 'trazador' + n, l: 'Tipo trazador ' + n, v: S['trazador' + n] || 'No aplica', max: 120 })),
+      { k: 'sapNumero', l: 'Número de la tarea en SAP', v: S.sapNumero, max: 20 }, { k: 'sapClasificacion', l: 'Nº clasificación', v: S.sapClasificacion, max: 10 },
+      { k: 'fechaInicio', l: 'Fecha inicio (AAAA-MM-DD)', v: S.fechaInicio, max: 10 }, { k: 'fechaFin', l: 'Fecha final (AAAA-MM-DD)', v: S.fechaFin, max: 10 },
+      { k: 'sapStatus', l: 'Status en SAP', v: S.sapStatus, max: 40, ayuda: 'Ej.: Creado, Liberado' },
+    ];
     const camposFuente = (f) => [
       { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
       { k: 'codigo', l: 'Código de la fuente (fondo)', v: f && f.codigo, max: 60 },
@@ -977,10 +1032,10 @@
           case 'prod-editar': { const x = prodDe(ds.pid); return formulario(fila, 'Producto (meta)', camposProducto(x), (d) => post(base + '/productos/' + x.id, { ...d, meta: cantIn(d.meta) })); }
           case 'prod-quitar': { const x = prodDe(ds.pid); if (!confirm('¿Quitar el producto «' + x.nombre + '» y sus actividades? Queda en la auditoría.')) return;
             await post(base + '/productos/' + x.id + '/quitar'); return acDetalle(); }
-          case 'act-nueva': return formulario(fila, 'Nueva actividad', [{ k: 'nombre', l: 'Actividad', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo de la actividad', num: true }],
+          case 'act-nueva': return formulario(fila, 'Nueva actividad', [{ k: 'nombre', l: 'Actividad (descripción completa)', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo actividad', num: true }].concat(camposSap({})),
             (d) => post(base + '/productos/' + ds.pid + '/actividades', { ...d, costo: pesosIn(d.costo) }));
-          case 'act-editar': { const a = actDe(ds.aid); return formulario(fila, 'Actividad', [{ k: 'nombre', l: 'Actividad', v: a.nombre, max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: a.etapa },
-            { k: 'costo', l: 'Costo de la actividad', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }],
+          case 'act-editar': { const a = actDe(ds.aid); return formulario(fila, 'Actividad · ficha de la tarea en SAP', [{ k: 'nombre', l: 'Actividad (descripción completa)', v: a.nombre, max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: a.etapa },
+            { k: 'costo', l: 'Costo actividad', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }].concat(camposSap(a.sap || {})),
             (d) => post(base + '/actividades/' + a.id, { ...d, costo: pesosIn(d.costo) })); }
           case 'act-quitar': { const a = actDe(ds.aid); if (!confirm('¿Quitar la actividad «' + a.nombre + '»? Queda en la auditoría.')) return;
             await post(base + '/actividades/' + a.id + '/quitar'); return acDetalle(); }
@@ -995,7 +1050,7 @@
               { k: 'transcripcion', l: 'Transcripción literal de la meta (si se deja vacía, se copia el texto del plan)', tipo: 'area', v: x.metaPlan ? x.metaPlan.transcripcion : '', max: 1000 }],
               (d) => post('/api/proyectos/' + P.id + '/productos/' + x.id + '/homologar', { metaKey: d.metaKey || null, transcripcion: d.transcripcion, vigencia: AC.vig }));
           }
-          case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
+          case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nuevo fondo para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fondo)', camposFuente(null),
             (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
           case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),
             (d) => post('/api/proyectos/' + P.id + '/fuentes/' + f.id, { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }

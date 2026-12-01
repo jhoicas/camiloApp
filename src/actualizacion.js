@@ -19,6 +19,18 @@ const txt = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const norm = (s) => txt(s, 2000).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const LARGO = { nombreProyecto: 300, objetivo: 2000, objetivoEspecifico: 600, nombre: 400, unidad: 160, indicador: 400, etapa: 60 };
 const ETAPAS = ['Preinversión', 'Inversión', 'Operación'];
+// Campos de la tarea en SAP PPM (pestaña «Datos Plan de Desarrollo» y «Datos básicos»): campo de la API → [columna, largo, valores permitidos]
+export const CAMPOS_SAP = {
+  sapNumero: ['sap_numero', 20], sapClasificacion: ['sap_clasificacion', 10], sapStatus: ['sap_status', 40],
+  fechaInicio: ['fecha_inicio', 10], fechaFin: ['fecha_fin', 10],
+  ccpet: ['ccpet', 40], politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
+  pasivoExigible: ['pasivo_exigible', 60], gastoSocial: ['gasto_social', 60], presupuestoParticipativo: ['presupuesto_participativo', 60],
+  tipoInversion: ['tipo_inversion', 60], trazador01: ['trazador_01', 120], trazador02: ['trazador_02', 120], trazador03: ['trazador_03', 120],
+  trazador04: ['trazador_04', 120], trazador05: ['trazador_05', 120],
+};
+// Lo que la revisión exige completar en SAP (hallazgo «Completar los campos de información»); la meta y la fuente/fondo se revisan aparte
+const OBLIGATORIOS_SAP = [['costo', 'Costo actividad'], ['ccpet', 'Tipo de gasto CCPET'], ['politica_publica', 'Política pública línea estratégica'],
+  ['tipo_gasto', 'Gasto FBK/GO'], ['gasto_social', 'Gasto social']];
 
 function numero(v, campo) {
   if (v === '' || v == null) return null;
@@ -126,6 +138,10 @@ export function vista(db, ctx, id, vigenciaPedida) {
     if (!grupos.has(k)) grupos.set(k, []);
     const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
       id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0,
+      sap: Object.fromEntries(Object.entries(CAMPOS_SAP).map(([k, [col]]) => [k, a[col] || ''])),
+      // Campos que faltan para tener la tarea completa en SAP (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
+      faltantes: OBLIGATORIOS_SAP.filter(([col]) => col === 'costo' ? !(a.costo > 0) : !a[col]).map(([, t]) => t)
+        .concat(x.meta_key || x.meta_transcripcion ? [] : ['Meta del plan']).concat(a.fuentes ? [] : ['Fondo (fuente)']),
       piip: a.piip_id || a.piip_vigente != null ? { id: a.piip_id, vigente: a.piip_vigente, obligado: a.piip_obligado } : null }))
       .map((a) => {
         const suma = (k) => a.fuentes.some((f) => f[k] != null) ? a.fuentes.reduce((t, f) => t + (f[k] || 0), 0) : null;
@@ -144,12 +160,13 @@ export function vista(db, ctx, id, vigenciaPedida) {
   return {
     proyecto: { id: p.id, bpin: p.bpin, codigoPi: p.codigo_pi || '', nombre: p.nombre, objetivo: p.objetivo, dependencia: p.dependencia, estado: p.estado,
       costoTotal: p.costo_total, costoActividades: costo, actualizadoEn: p.actualizado_en },
-    objetivos, etapas: ETAPAS, vigencia, vigencias: cuatrienio(vigencia),
+    objetivos, etapas: ETAPAS, camposSap: Object.keys(CAMPOS_SAP), vigencia, vigencias: cuatrienio(vigencia),
     definitivo: objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.definitivo, 0), 0),
     resumen: { objetivos: objetivos.filter((o) => o.texto).length, productos: prods.length, actividades: acts.length,
       productosSinActividades: objetivos.flatMap((o) => o.productos).filter((x) => !x.actividades.length).length,
       productosSinMeta: prods.filter((x) => !(x.meta > 0)).length, productosSinHomologar: prods.filter((x) => !x.meta_key && !x.meta_transcripcion).length, sinObjetivoEspecifico: (grupos.get('') || []).length,
       actividadesSinFuente: acts.filter((a) => !a.fuentes).length,
+      actividadesIncompletasSap: objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).filter((a) => a.faltantes.length).length,
       piip: (() => { const L = objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades);
         return { periodo: piipPer ? piipPer.periodo : null, conPiip: L.filter((a) => a.comparativo).length, conDiferencias: L.filter((a) => a.comparativo && !a.comparativo.cuadra).length,
           sinPiip: L.filter((a) => !a.piip).length }; })() },
@@ -236,6 +253,16 @@ function datosActividad(body) {
   if ('nombre' in body) { d.nombre = txt(body.nombre, LARGO.nombre); if (!d.nombre) throw new ErrorUsuario('Escribe el nombre de la actividad.'); }
   if ('etapa' in body) { d.etapa = txt(body.etapa, LARGO.etapa); if (d.etapa && !ETAPAS.includes(d.etapa)) throw new ErrorUsuario('Etapa inválida.'); }
   if ('costo' in body) d.costo = numero(body.costo, 'costo');
+  for (const [k, [col, max, valores]] of Object.entries(CAMPOS_SAP)) {
+    if (!(k in body)) continue;
+    let v = txt(body[k], max);
+    if (k === 'sapNumero') v = v.replace(/\D/g, '');
+    if (k === 'ccpet' && v && !/^[\d.]+$/.test(v)) throw new ErrorUsuario('El tipo de gasto CCPET solo lleva números y puntos (p. ej. 2320202009).');
+    if ((k === 'fechaInicio' || k === 'fechaFin') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ErrorUsuario('Fecha inválida (use AAAA-MM-DD).');
+    if (valores) { v = v.toUpperCase(); if (v && !valores.includes(v)) throw new ErrorUsuario('Valor no permitido en «' + k + '»: use ' + valores.join(' o ') + '.'); }
+    d[col] = v;
+  }
+  if (d.fecha_inicio && d.fecha_fin && d.fecha_fin < d.fecha_inicio) throw new ErrorUsuario('La fecha final es anterior a la inicial.');
   return d;
 }
 export function crearActividad(db, ctx, id, pid, body) {
@@ -273,3 +300,54 @@ export function quitarActividad(db, ctx, id, aid) {
 }
 
 export const puedeVer = (ctx) => puede(ctx.roles, 'proyecto.ver');
+
+// ---- Ejecución vs PIIP: lo que trae la ejecución presupuestal en el banco frente a lo rendido en PIIP, por proyecto y actividad ----
+export function ejecucionVsPiip(db, ctx, vigenciaPedida) {
+  const vigencia = vigenciaValida(vigenciaPedida) || vigenciaPorDefecto(db, ctx.tenant.id);
+  const per = db.prepare('SELECT periodo FROM piip_periodos WHERE tenant_id = ? ORDER BY periodo DESC LIMIT 1').get(ctx.tenant.id);
+  const ids = db.prepare('SELECT id FROM proyectos WHERE tenant_id = ? ORDER BY nombre').all(ctx.tenant.id).map((r) => r.id);
+  const proyectos = ids.map((id) => {
+    const v = vista(db, ctx, id, vigencia);
+    const acts = v.objetivos.flatMap((o) => o.productos.flatMap((x) => x.actividades.map((a) => ({ producto: x.nombre, ...a }))));
+    const s = (L, f) => L.some((a) => f(a) != null) ? L.reduce((t, a) => t + (f(a) || 0), 0) : null;
+    const tot = {
+      definitivo: s(acts, (a) => a.banco.definitivo), compromisos: s(acts, (a) => a.banco.compromisos), obligaciones: s(acts, (a) => a.banco.obligaciones), pagos: s(acts, (a) => a.banco.pagos),
+      piipVigente: s(acts, (a) => a.piip && a.piip.vigente), piipObligado: s(acts, (a) => a.piip && a.piip.obligado),
+    };
+    // Por actividad solo cuentan las obligaciones acumuladas: son las que mueven la meta (de ahí sale el avance físico)
+    const oblDif = (a) => a.piip && a.piip.obligado != null ? (a.banco.obligaciones || 0) - a.piip.obligado : null;
+    const conDif = acts.filter((a) => oblDif(a) != null && Math.abs(oblDif(a)) >= 1).length;
+    // Por fuente: compromisos, obligaciones y pagos acumulados mes a mes (ejecución presupuestal del banco)
+    const filas = db.prepare(`SELECT f.fuente_codigo AS codigo, f.fuente_nombre AS nombre, e.mes, SUM(e.compromisos) AS c, SUM(e.obligaciones) AS o, SUM(e.pagos) AS pg
+      FROM fuente_ejecucion e JOIN actividad_fuentes f ON f.id = e.fuente_id WHERE f.proyecto_id = ? AND e.vigencia = ? GROUP BY f.fuente_codigo, f.fuente_nombre, e.mes ORDER BY e.mes`).all(id, vigencia);
+    const porFuente = new Map();
+    for (const r of filas) {
+      const k = r.codigo + '|' + r.nombre;
+      if (!porFuente.has(k)) porFuente.set(k, { codigo: r.codigo, nombre: r.nombre, meses: {} });
+      porFuente.get(k).meses[r.mes] = { compromisos: r.c, obligaciones: r.o, pagos: r.pg };
+    }
+    // Avance físico por producto = obligaciones acumuladas de sus actividades / costo vigente de sus actividades, aplicado a la meta
+    const productos = v.objetivos.flatMap((o) => o.productos).map((x) => {
+      const L = x.actividades;
+      const sum = (f) => L.some((a) => f(a) != null) ? L.reduce((t, a) => t + (f(a) || 0), 0) : null;
+      const vigBanco = sum((a) => a.banco.definitivo), oblBanco = sum((a) => a.banco.obligaciones);
+      const vigPiip = sum((a) => a.piip && a.piip.vigente), oblPiip = sum((a) => a.piip && a.piip.obligado);
+      const pct = (o, vv) => (vv ? Math.min(1, (o || 0) / vv) : null);
+      const aB = pct(oblBanco, vigBanco), aP = pct(oblPiip, vigPiip);
+      return { id: x.id, nombre: x.nombre, meta: x.meta, unidad: x.unidad, codigoCatalogo: x.codigoCatalogo, metaPlan: x.metaPlan ? x.metaPlan.codigoProducto + ' ' + (x.metaPlan.texto || '') : '',
+        costoVigenteBanco: vigBanco, obligadoBanco: oblBanco, costoVigentePiip: vigPiip, obligadoPiip: oblPiip,
+        avanceFisicoBanco: aB, avanceFisicoPiip: aP, metaAvanzadaBanco: aB != null && x.meta != null ? aB * x.meta : null, metaAvanzadaPiip: aP != null && x.meta != null ? aP * x.meta : null };
+    });
+    return {
+      id: v.proyecto.id, bpin: v.proyecto.bpin, codigoPi: v.proyecto.codigoPi, nombre: v.proyecto.nombre, dependencia: v.proyecto.dependencia, ...tot,
+      difDefinitivo: tot.piipVigente == null ? null : (tot.definitivo || 0) - tot.piipVigente, difObligaciones: tot.piipObligado == null ? null : (tot.obligaciones || 0) - tot.piipObligado,
+      estado: !acts.some((a) => a.piip) ? 'sin_piip' : conDif ? 'con_diferencias' : 'cuadra', actividadesConDiferencias: conDif,
+      actividades: acts.map((a) => ({ id: a.id, producto: a.producto, nombre: a.nombre, costoVigente: a.piip ? a.piip.vigente : a.banco.definitivo,
+        obligadoBanco: a.banco.obligaciones, obligadoPiip: a.piip ? a.piip.obligado : null, diferencia: oblDif(a), enPiip: !!a.piip, piipId: a.piip ? a.piip.id : '' })),
+      fuentes: [...porFuente.values()], productos,
+    };
+  });
+  return { vigencia, periodoPiip: per ? per.periodo : null, proyectos,
+    resumen: { proyectos: proyectos.length, cuadran: proyectos.filter((p) => p.estado === 'cuadra').length, conDiferencias: proyectos.filter((p) => p.estado === 'con_diferencias').length,
+      sinPiip: proyectos.filter((p) => p.estado === 'sin_piip').length } };
+}

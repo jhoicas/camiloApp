@@ -377,7 +377,12 @@ export function openDb(file) {
     ['actividad_fuentes', 'ccpet_nombre', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'unidad', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'cantidad', 'REAL'], ['sap_ejecucion', 'mascara', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'codigo_elemento', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'definitivo', 'REAL'], ['actividad_fuentes', 'definitivo_origen', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'definitivo_en', 'TEXT'], ['proyectos', 'codigo_pi', "TEXT NOT NULL DEFAULT ''"],
-    ['proyecto_actividades', 'piip_id', "TEXT NOT NULL DEFAULT ''"], ['proyecto_actividades', 'piip_vigente', 'REAL'], ['proyecto_actividades', 'piip_obligado', 'REAL']]) {
+    ['proyecto_actividades', 'piip_id', "TEXT NOT NULL DEFAULT ''"], ['proyecto_actividades', 'piip_vigente', 'REAL'], ['proyecto_actividades', 'piip_obligado', 'REAL'],
+    // Ficha de la tarea en SAP PPM: «Datos básicos» (número, clasificación, fechas, status) y «Datos Plan de Desarrollo»
+    ['proyectos', 'sap_numero', "TEXT NOT NULL DEFAULT ''"], ['proyecto_productos', 'sap_numero', "TEXT NOT NULL DEFAULT ''"],
+    ...['sap_numero', 'sap_clasificacion', 'sap_status', 'fecha_inicio', 'fecha_fin', 'ccpet', 'politica_publica', 'tipo_gasto', 'pasivo_exigible',
+      'gasto_social', 'presupuesto_participativo', 'tipo_inversion', 'trazador_01', 'trazador_02', 'trazador_03', 'trazador_04', 'trazador_05']
+      .map((c) => ['proyecto_actividades', c, "TEXT NOT NULL DEFAULT ''"])]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
   }
   if (!pc.includes('codigo_catalogo')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT ''");

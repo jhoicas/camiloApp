@@ -296,6 +296,7 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
   // ---- Actualización de proyectos: objetivo general → objetivos específicos → productos (metas) → actividades ----
   const ED = { preHandler: requiere({ permiso: 'proyecto.editar' }) };
   app.get('/api/actualizacion', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.listar(db, req.ctx));
+  app.get('/api/ejecucion-piip', { preHandler: requiere({ permiso: 'piip.ver' }) }, async (req) => ACT.ejecucionVsPiip(db, req.ctx, req.query.vigencia));
   app.get('/api/actualizacion/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.vista(db, req.ctx, req.params.id, req.query.vigencia));
   app.post('/api/actualizacion/:id/proyecto', ED, async (req) => {
     const r = ACT.editarProyecto(db, req.ctx, req.params.id, req.body || {});

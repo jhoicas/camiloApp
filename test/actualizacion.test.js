@@ -75,6 +75,21 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     assert.equal(r.statusCode, 201);
     const aid = r.json().id;
     assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { etapa: 'Otra' })).statusCode, 400);
+    // Ficha de la tarea en SAP («Datos Plan de Desarrollo»): lo que falta se reporta
+    let va = (await fo.get('/api/actualizacion/' + p.id)).json();
+    let aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
+    assert.ok(aa.faltantes.includes('Tipo de gasto CCPET') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fondo (fuente)'));
+    r = await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { sapNumero: '00000000000000043882', sapClasificacion: '00030', ccpet: '2320202009', tipoGasto: 'go', politicaPublica: 'si',
+      gastoSocial: 'SI', tipoInversion: 'Inversión', presupuestoParticipativo: 'N/A', pasivoExigible: 'No aplica', trazador01: 'No aplica', fechaInicio: '2026-07-28', fechaFin: '2027-12-31', sapStatus: 'Creado' });
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.json().cambios.tipo_gasto, ['', 'GO']);
+    for (const malo of [{ tipoGasto: 'XX' }, { ccpet: 'abc' }, { politicaPublica: 'tal vez' }, { fechaInicio: '28/07/2026' }, { fechaInicio: '2028-01-01', fechaFin: '2027-01-01' }])
+      assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, malo)).statusCode, 400, JSON.stringify(malo));
+    va = (await fo.get('/api/actualizacion/' + p.id)).json();
+    aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
+    assert.equal(aa.sap.ccpet, '2320202009');
+    assert.equal(aa.sap.politicaPublica, 'SI');
+    assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fondo (fuente)']);
 
     // La misma actividad con dos fuentes = dos filas (se repite la actividad por fuente), con definitivo de la vigencia
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 1000000, vigencia: 2026 })).statusCode, 200);
@@ -181,5 +196,27 @@ test('comparativo con PIIP: lo rendido en PIIP frente a la ejecución presupuest
     assert.ok(v.resumen.piip.conDiferencias >= 1);
     assert.ok(v.resumen.piip.periodo);
     assert.ok(v.resumen.piip.conPiip >= 1);
+    // Módulo «Ejecución vs PIIP»: por proyecto y actividad
+    const E = (await fo.get('/api/ejecucion-piip?vigencia=2026')).json();
+    const ep = E.proyectos.find((y) => y.id === p.id);
+    assert.equal(ep.estado, 'con_diferencias');
+    assert.equal(ep.piipObligado >= 400000, true);
+    const ea = ep.actividades.find((y) => y.id === a.id);
+    assert.equal(ea.obligadoPiip, 400000);
+    assert.equal(ea.diferencia, -400000);   // por actividad solo se comparan las obligaciones acumuladas
+    // Avance físico del producto = obligado ÷ costo vigente de sus actividades, aplicado a la meta
+    const prod = ep.productos.find((y) => y.id === v.objetivos[0].productos[0].id);
+    assert.ok(prod.avanceFisicoPiip > 0 && prod.avanceFisicoPiip <= 1);
+    assert.equal(prod.metaAvanzadaPiip, prod.avanceFisicoPiip * prod.meta);
+    // Por fuente: acumulados mes a mes desde la ejecución presupuestal
+    const fid = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json().objetivos[0].productos[0].actividades.find((y) => y.id === a.id).fuentes[0].id;
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/fuentes/' + fid + '/ejecucion', { vigencia: 2026, meses: { 9: { compromisos: 300000, obligaciones: 200000, pagos: 100000 }, 10: { compromisos: 500000, obligaciones: 400000, pagos: 250000 } } })).statusCode, 200);
+    const E2 = (await fo.get('/api/ejecucion-piip?vigencia=2026')).json().proyectos.find((y) => y.id === p.id);
+    const f1 = E2.fuentes.find((y) => y.nombre === 'SGP');
+    assert.deepEqual(f1.meses[10], { compromisos: 500000, obligaciones: 400000, pagos: 250000 });
+    assert.equal(E2.actividades.find((y) => y.id === a.id).diferencia, 0);
+    assert.ok(E.periodoPiip && E.resumen.conDiferencias >= 1);
+    const co = await sesion('concejo@demo.test');
+    assert.equal((await co.get('/api/ejecucion-piip')).statusCode, 200);
   } finally { await fin(); }
 });
