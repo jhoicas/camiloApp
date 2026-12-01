@@ -13,7 +13,7 @@
     "sync-core": "node scripts/sync-core.js",
     "seed": "node scripts/seed-demo.js",
     "demo-files": "node scripts/demo-files.js",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "cargar-demo": "node scripts/cargar-demo.js"
   },
   "dependencies": {

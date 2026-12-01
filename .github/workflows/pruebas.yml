@@ -1,0 +1,41 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['22.13', '22', '24']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar que el núcleo está sincronizado con el prototipo
+        run: |
+          npm run sync-core
+          git diff --exit-code src/core/core.cjs
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Verificar que no se versionan datos reales
+        run: |
+          if git ls-files | grep -Ei '\.(xlsx|xls|db|xml)$|^data/|^demo/'; then
+            echo "::error::Hay archivos de datos en el repositorio (ver .gitignore y README, sección Datos reales)."
+            exit 1
+          fi

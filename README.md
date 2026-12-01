@@ -4,6 +4,8 @@ Esqueleto funcional del producto comercial derivado del prototipo `prototype/ban
 
 - `docs/01-arquitectura-y-plan.md`: arquitectura, multi-tenant, roles, seguridad, Ley 1581 y Gobierno Digital.
 - `docs/02-precios-y-paquetes.md`: borrador de precios por categoría municipal.
+- `docs/03-alineacion-dnp.md`: contraste con la metodología del DNP (ciclo, cadena de valor, MGA, PIIP) y backlog priorizado.
+- `prototype/`: prototipo de una página (`banco-proyectos.html`, fuente del núcleo compartido) y páginas de apoyo (guías y simuladores de reporte de avance, seguimiento PIIP).
 
 ## Requisitos
 
