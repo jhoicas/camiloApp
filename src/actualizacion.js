@@ -29,8 +29,7 @@ export const CAMPOS_TAREA = {
   trazador04: ['trazador_04', 120], trazador05: ['trazador_05', 120],
 };
 // Lo que la revisión exige completar en el sistema financiero (hallazgo «Completar los campos de información»); la meta y la fuente/fondo se revisan aparte
-const OBLIGATORIOS = [['costo', 'Costo actividad'], ['ccpet', 'Tipo de gasto CCPET'], ['politica_publica', 'Política pública línea estratégica'],
-  ['tipo_gasto', 'Gasto FBK/GO'], ['gasto_social', 'Gasto social']];
+const OBLIGATORIOS = [['costo', 'Costo actividad'], ['ccpet', 'Tipo de gasto CCPET'], ['tipo_gasto', 'Gasto FBK/GO'], ['gasto_social', 'Gasto social']];
 
 function numero(v, campo) {
   if (v === '' || v == null) return null;

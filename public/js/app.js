@@ -952,39 +952,29 @@
     // Producto (meta del proyecto) y, a su lado, la meta del plan de desarrollo que homologa
     const bloqueProducto = (x) => {
       const m = x.metaPlan;
-      const meta = m
-        ? cuadro('Código de producto de la meta del plan', esc(m.codigoProducto || '') + (m.codigoProducto ? ' <span class="pill' + (m.coincideCatalogo ? ' ok">✓ coincide' : ' warn">≠ no coincide') + '</span>' : '')) +
-          cuadro('Meta del plan de desarrollo', esc(m.texto || m.transcripcion) + (m.enPlanVigente ? '' : ' <span class="pill bad">Ya no está en el plan vigente</span>'), { ancho: true }) +
-          cuadro('Línea', esc([m.linea, m.lineaNombre].filter(Boolean).join(' · '))) + cuadro('Programa', esc(m.programa || '')) + cuadro('Indicador de la meta', esc(m.indicador || '')) +
-          cuadro('Línea base', numero(m.lineaBase), { num: true }) + cuadro('Meta cuatrienio', numero(m.metaCuatrienio), { num: true }) + cuadro('Programado ' + AC.vig, numero(m.programadaVigencia), { num: true })
-        : cuadro('Meta del plan de desarrollo', '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length ? '<div class="small" style="margin-top:4px">Con el mismo código de producto (' + esc(x.codigoCatalogo) + '):' +
-            x.sugeridas.map((g) => '<div>' + esc(g.texto) + (V.homologable ? ' ' + btn('homologar', 'Usar esta', { pid: x.id, key: g.key }) : '') + '</div>').join('') + '</div>'
-            : '<div class="small mut">' + (V.planCargado ? 'Ninguna meta del plan tiene el código ' + esc(x.codigoCatalogo || '(sin código)') + '.' : 'Aún no se ha cargado el plan de desarrollo.') + '</div>'), { ancho: true, falta: true });
-      return '<div class="acbloque prod" data-ancla><div class="row spread"><span class="lab">Producto · meta del proyecto' + (x.enMga ? '' : ' · creado en el banco') + '</span><div class="row">' +
+      const metaPlan = m ? (m.codigoProducto ? esc(m.codigoProducto) + ' <span class="pill' + (m.coincideCatalogo ? ' ok">✓' : ' warn">≠') + '</span> ' : '') + esc(m.texto || m.transcripcion) + (m.enPlanVigente ? '' : ' <span class="pill bad">Ya no está en el plan</span>')
+        : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '');
+      return '<div class="acbloque prod" data-ancla><div class="row spread"><span class="lab">Producto</span><div class="row">' +
         (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
-        (V.homologable && V.planCargado ? btn('homologar', m ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div></div>' +
-        '<div class="campos">' + cuadro('Código de producto', esc(x.codigoCatalogo || ''), { falta: !x.codigoCatalogo }) + cuadro('Producto', esc(x.nombre), { ancho: true }) +
-          cuadro('Meta', numero(x.meta), { num: true, falta: !(x.meta > 0) }) + cuadro('Unidad de medida', esc(x.unidad || '')) + cuadro('Indicador de producto', esc(x.indicador || ''), { ancho: true }) +
-          cuadro('Costo', money(x.costoActividades), { num: true }) + cuadro('Valor definitivo ' + AC.vig, money(x.definitivo), { num: true }) + '</div>' +
-        '<div class="campos" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">' + meta + '</div></div>';
+        (V.homologable && V.planCargado ? btn('homologar', m ? 'Cambiar meta del plan' : 'Homologar', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div></div>' +
+        '<div class="campos">' + cuadro('Número del producto', esc(x.codigoCatalogo || ''), { falta: !x.codigoCatalogo }) + cuadro('Producto', esc(x.nombre), { ancho: true }) +
+          cuadro('Meta total', numero(x.meta) + ' ' + esc(x.unidad || ''), { num: true, falta: !(x.meta > 0) }) + cuadro('Meta a alcanzar en ' + AC.vig, numero(x.metaVigencia), { num: true, falta: x.metaVigencia == null }) +
+          '<div class="campo" style="grid-column:1/-1"><label>Meta del plan de desarrollo que homologa</label><div class="v' + (m ? '' : ' falta') + '">' + metaPlan + '</div></div></div></div>';
     };
     // Actividad: cada dato en su cuadro; debajo, una fila de cuadros por fondo (la actividad se repite por cada fuente)
     const bloqueActividad = (x, a) => {
       const F = a.ficha || {}, falta = (t) => a.faltantes.includes(t);
-            return '<div class="acbloque act" data-ancla><div class="row spread"><span class="lab">Actividad' + (a.enMga ? '' : ' · creada en el banco') + '</span><div class="row">' +
+      const GASTO = { FBK: 'Formación bruta de capital', GO: 'Gasto operativo' };
+      return '<div class="acbloque act" data-ancla><div class="row spread"><span class="lab">Actividad' + (a.enMga ? '' : ' · creada en el banco') + '</span><div class="row">' +
         (a.faltantes.length ? '<span class="pill warn" title="' + esc(a.faltantes.join(', ')) + '">' + a.faltantes.length + ' por completar</span>' : '<span class="pill ok">Completa</span>') +
         (ed ? btn('act-editar', 'Editar actividad', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + '</div></div>' +
         '<div class="campos">' + cuadro('Actividad', esc(a.nombre), { ancho: true }) + cuadro('Vigencia', a.vigencias.length ? a.vigencias.join(', ') : '', { falta: !a.vigencias.length }) +
-          cuadro('Etapa', esc(a.etapa || '')) + cuadro('Costo actividad', money(a.costo), { num: true, falta: falta('Costo actividad') }) +
+          cuadro('Costo actividad', money(a.costo), { num: true, falta: falta('Costo actividad') }) +
           cuadro('Fuentes (' + AC.vig + ')', a.fuentes.length ? a.fuentes.map((f) => esc(f.nombre || f.codigo)).join(' · ') : '', { ancho: true, falta: falta('Fuente') }) +
           cuadro('Elemento PEP', F.pep ? esc(F.pep) : '<span class="mut">' + esc(a.pepSugerido) + ' (sugerido)</span>') +
           cuadro('Tipo de gasto CCPET', esc(F.ccpet || ''), { falta: falta('Tipo de gasto CCPET') }) +
-          cuadro('Política pública línea estratégica', esc(F.politicaPublica || ''), { falta: falta('Política pública línea estratégica') }) + cuadro('Gasto FBK/GO', esc(F.tipoGasto || ''), { falta: falta('Gasto FBK/GO') }) +
-          cuadro('Gasto social', esc(F.gastoSocial || ''), { falta: falta('Gasto social') }) + cuadro('Tipo', esc(F.tipoInversion || '')) +
-          cuadro('Presupuesto participativo', esc(F.presupuestoParticipativo || '')) + cuadro('Pasivo exigible vigencia expirada', esc(F.pasivoExigible || '')) +
-          ['01', '02', '03', '04', '05'].map((n) => cuadro('Tipo trazador ' + n, esc(F['trazador' + n] || ''))).join('') +
-          cuadro('Número de la tarea', esc((F.numeroTarea || '').replace(/^0+/, ''))) + cuadro('Nº clasificación', esc(F.clasificacion || '')) +
-          cuadro('Fecha inicio', esc(F.fechaInicio || '')) + cuadro('Fecha final', esc(F.fechaFin || '')) + cuadro('Estado', esc(F.estadoTarea || '')) + '</div></div>';
+          cuadro('Gasto social', esc(F.gastoSocial || ''), { falta: falta('Gasto social') }) +
+          cuadro('Gasto FBK/GO', F.tipoGasto ? esc(GASTO[F.tipoGasto] || F.tipoGasto) : '', { falta: falta('Gasto FBK/GO') }) + '</div></div>';
     };
     const visibles = (x) => x.actividades.filter((a) => AC.todas || a.enVigencia);
     const bloqueObjetivo = (o) => '<section class="card" data-ancla><div class="row spread"><div style="flex:1"><span class="lab">Objetivo específico ' + o.n + '</span><div class="campos" style="margin-top:4px">' +
@@ -1128,16 +1118,8 @@
     const camposTarea = (S) => [
       { k: 'pep', l: 'Elemento PEP', v: S.pep || S._pepSugerido || '', max: 60, ayuda: 'PI del proyecto + número del producto + orden de la actividad. Se puede reemplazar por el del sistema financiero.' },
       { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, lista: (V.catalogoCcpet || []).map((c) => [c.codigo, c.nombre]), ayuda: 'Elija de la lista o escriba el código' },
-      { k: 'politicaPublica', l: 'Política pública línea estratégica', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: S.politicaPublica },
+      { k: 'gastoSocial', l: 'Gasto social', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: /^s[ií]$/i.test(S.gastoSocial || '') ? 'SI' : /^no$/i.test(S.gastoSocial || '') ? 'NO' : '' },
       { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
-      { k: 'gastoSocial', l: 'Gasto social', v: S.gastoSocial, max: 60 },
-      { k: 'tipoInversion', l: 'Tipo', v: S.tipoInversion || 'Inversión', max: 60 },
-      { k: 'presupuestoParticipativo', l: 'Presupuesto participativo', v: S.presupuestoParticipativo || 'N/A', max: 60 },
-      { k: 'pasivoExigible', l: 'Pasivo exigible vigencia expirada', v: S.pasivoExigible || 'No aplica', max: 60 },
-      ...['01', '02', '03', '04', '05'].map((n) => ({ k: 'trazador' + n, l: 'Tipo trazador ' + n, v: S['trazador' + n] || 'No aplica', max: 120 })),
-      { k: 'numeroTarea', l: 'Número de la tarea', v: S.numeroTarea, max: 20 }, { k: 'clasificacion', l: 'Nº clasificación', v: S.clasificacion, max: 10 },
-      { k: 'fechaInicio', l: 'Fecha inicio (AAAA-MM-DD)', v: S.fechaInicio, max: 10 }, { k: 'fechaFin', l: 'Fecha final (AAAA-MM-DD)', v: S.fechaFin, max: 10 },
-      { k: 'estadoTarea', l: 'Estado', v: S.estadoTarea, max: 40, ayuda: 'Ej.: Creado, Liberado' },
     ];
     const camposFuente = (f) => [
       { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
