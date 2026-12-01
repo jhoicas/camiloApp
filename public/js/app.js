@@ -991,22 +991,25 @@
       o.productos.map((x) => { const vis = visibles(x), ocultas = x.actividades.length - vis.length;
         return bloqueProducto(x) + (vis.length ? vis.map((a) => bloqueActividad(x, a)).join('') : '<p class="small mut" style="margin-left:24px">' + (x.actividades.length ? 'Este producto no tiene actividades en la vigencia ' + AC.vig + '.' : 'Este producto aún no tiene actividades.') + '</p>') +
           (ocultas ? '<p class="small mut" style="margin-left:24px">' + ocultas + ' actividad(es) de otras vigencias ocultas.</p>' : ''); }).join('') + '</section>';
-    // Pestaña financiera, compacta: una fila de cuadros por actividad × fuente (la actividad se repite si cambia la fuente):
-    // número del producto · descripción de la actividad · valor · fuente (por su nombre)
+    // Pestaña financiera, compacta: el producto arriba con su número y, debajo, una fila por actividad × fuente
+    // (la actividad se repite si cambia la fuente): descripción de la actividad · valor · fuente con nombre y número
     const filasFin = () => {
-      const filas = [];
-      V.objetivos.flatMap((o) => o.productos).forEach((x) => visibles(x).forEach((a) => {
-        if (!a.fuentes.length) filas.push({ x, a, f: null });
-        a.fuentes.forEach((f) => filas.push({ x, a, f }));
-      }));
-      const total = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0);
       const celda = (v, cls) => '<div class="v' + (cls ? ' ' + cls : '') + '">' + (v == null || v === '' ? '<span class="mut">—</span>' : v) + '</div>';
-      return '<section class="card"><div class="fingrid fincab"><label>Producto</label><label>Actividad</label><label>Valor definitivo ' + AC.vig + '</label><label>Fuente</label><span></span></div>' +
-        (filas.length ? filas.map(({ x, a, f }) => '<div class="fingrid" data-ancla>' + celda(esc(x.codigoCatalogo || '—')) + celda(esc(a.nombre)) +
-          (f ? celda(money(f.definitivo), 'n') + celda(esc(f.nombre || f.codigo)) : celda('', 'n') + '<div class="v falta">Por completar</div>') +
-          '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) : '') + '</div></div>').join('')
-          : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
-        '<div class="fingrid fintot"><div></div><div class="v"><b>Total</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><span></span></div></section>';
+      let total = 0;
+      const bloques = V.objetivos.flatMap((o) => o.productos).map((x) => {
+        const filas = [];
+        visibles(x).forEach((a) => { if (!a.fuentes.length) filas.push({ a, f: null }); a.fuentes.forEach((f) => filas.push({ a, f })); });
+        const sub = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0); total += sub;
+        return '<div class="finprod"><div class="campos"><div class="campo"><label>Número del producto</label><div class="v"><b>' + esc(x.codigoCatalogo || '—') + '</b></div></div>' +
+            '<div class="campo ancho" style="grid-column:span 3"><label>Producto</label><div class="v"><b>' + esc(x.nombre) + '</b></div></div></div>' +
+          '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo ' + AC.vig + '</label><label>Fuente</label><label>Número de la fuente</label><span></span></div>' +
+          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(esc(a.nombre)) +
+            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.nombre || '')) + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Por completar</div>' + celda('')) +
+            '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) : '') + '</div></div>').join('')
+            : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
+          '<div class="fingrid fintot"><div class="v"><b>Subtotal del producto</b></div><div class="v n"><b>' + money(sub) + '</b></div><div></div><div></div><span></span></div></div>';
+      });
+      return '<section class="card">' + bloques.join('') + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><span></span></div></section>';
     };
     // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
     const A = P.arbol || null;

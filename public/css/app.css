@@ -194,10 +194,12 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 .campos.fondo{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:8px}
 @media (max-width:640px){.campo.ancho{grid-column:span 1}.acbloque.act{margin-left:8px}}
 /* Pestaña financiera compacta: producto · actividad · valor · fuente */
-.fingrid{display:grid;grid-template-columns:110px minmax(0,2.2fr) 160px minmax(0,1.3fr) 170px;gap:8px;align-items:start;margin-top:6px}
+.fingrid{display:grid;grid-template-columns:minmax(0,2.4fr) 160px minmax(0,1.4fr) 150px 170px;gap:8px;align-items:start;margin-top:6px}
 .fingrid .v{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--surface);font-size:13.5px;min-height:34px;overflow-wrap:anywhere}
 .fingrid .v.n{text-align:right;font-variant-numeric:tabular-nums}
 .fingrid .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}
 .fincab label{font-size:11.5px;font-weight:700;color:var(--muted)}
 .fintot .v{background:var(--sunk)}
 @media (max-width:760px){.fingrid{grid-template-columns:80px 1fr;}.fingrid > :nth-child(n+3){grid-column:span 1}.fincab{display:none}}
+.finprod{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:var(--sunk)}
+.finprod:first-child{margin-top:0}
