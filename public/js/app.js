@@ -995,6 +995,12 @@
     // (la actividad se repite si cambia la fuente): descripción de la actividad · valor · fuente con nombre y número
     const filasFin = () => {
       const celda = (v, cls) => '<div class="v' + (cls ? ' ' + cls : '') + '">' + (v == null || v === '' ? '<span class="mut">—</span>' : v) + '</div>';
+      // Descripción de la actividad con la fuente dentro y, debajo, si es gasto social y si es formación bruta de capital u operativo
+      const GASTO = { FBK: 'Formación bruta de capital', GO: 'Gasto operativo' };
+      const descripcion = (a, f) => { const F = a.ficha || {};
+        const etiquetas = [F.gastoSocial ? (/^(si|sí)$/i.test(F.gastoSocial) ? '<span class="pill ok">Gasto social</span>' : /^no$/i.test(F.gastoSocial) ? '<span class="pill na">No es gasto social</span>' : '<span class="pill">Gasto social: ' + esc(F.gastoSocial) + '</span>') : '<span class="pill warn">Gasto social por completar</span>',
+          F.tipoGasto ? '<span class="pill">' + esc(GASTO[F.tipoGasto] || F.tipoGasto) + '</span>' : '<span class="pill warn">FBK/GO por completar</span>'];
+        return esc(a.nombre) + (f ? '<div class="small mut" style="margin-top:2px">Fuente: ' + esc(f.nombre || f.codigo) + '</div>' : '') + '<div style="margin-top:4px">' + etiquetas.join(' ') + '</div>'; };
       let total = 0;
       const producto = (x) => {
         const filas = [];
@@ -1002,20 +1008,21 @@
         const sub = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0); total += sub;
         return '<div class="finprod"><div class="campos"><div class="campo"><label>Número del producto</label><div class="v' + (x.codigoCatalogo ? '' : ' falta') + '"><b>' + esc(x.codigoCatalogo || 'Por completar') + '</b></div></div>' +
             '<div class="campo ancho" style="grid-column:span 3"><label>Producto</label><div class="v"><b>' + esc(x.nombre) + '</b></div></div></div>' +
-          '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo ' + AC.vig + '</label><label>Fuente</label><label>Número de la fuente</label><span></span></div>' +
-          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(esc(a.nombre)) +
-            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.nombre || '')) + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Por completar</div>' + celda('')) +
+          '<div class="fingrid fincab"><label>Actividad y fuente</label><label>Vigencia</label><label>Valor definitivo</label><label>Número de la fuente</label><span></span></div>' +
+          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(descripcion(a, f)) + celda(String(a.vigencia || AC.vig)) +
+            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') +
             '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) : '') + '</div></div>').join('')
             : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
-          '<div class="fingrid fintot"><div class="v"><b>Subtotal del producto</b></div><div class="v n"><b>' + money(sub) + '</b></div><div></div><div></div><span></span></div></div>';
+          '<div class="fingrid fintot"><div class="v"><b>Subtotal del producto</b></div><div></div><div class="v n"><b>' + money(sub) + '</b></div><div></div><span></span></div></div>';
       };
       // Estructura del marco lógico: proyecto → objetivo general → cada objetivo específico → sus productos (con número) → actividades.
       // Si un objetivo específico no está registrado, igual se conserva el nivel en la estructura.
       const objetivos = V.objetivos.map((o) => '<div class="finobj"><div class="campos"><div class="campo" style="grid-column:1/-1"><label>Objetivo específico ' + o.n + '</label><div class="v' + (o.texto ? '' : ' falta') + '">' +
           (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></div>' + o.productos.map(producto).join('') + '</div>').join('');
-      return '<section class="card"><div class="campos"><div class="campo" style="grid-column:1/-1"><label>Nombre del proyecto</label><div class="v"><b>' + esc(P.nombre) + '</b></div></div>' +
+      return '<section class="card"><div class="campos"><div class="campo"><label>Vigencia</label><select class="acvig" style="font-weight:700">' + V.vigencias.map((v) => '<option' + (v === AC.vig ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+          '<div class="campo" style="grid-column:2/-1"><label>Nombre del proyecto</label><div class="v"><b>' + esc(P.nombre) + '</b></div></div>' +
           '<div class="campo" style="grid-column:1/-1"><label>Objetivo general</label><div class="v' + (P.objetivo ? '' : ' falta') + '">' + (P.objetivo ? esc(P.objetivo) : 'Por completar') + '</div></div></div>' +
-        objetivos + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><span></span></div></section>';
+        objetivos + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div></div><div class="v n"><b>' + money(total) + '</b></div><div></div><span></span></div></section>';
     };
     // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
     const A = P.arbol || null;
@@ -1056,6 +1063,7 @@
       '<div data-panel="documentos"' + (AC.tab === 'documentos' ? '' : ' hidden') + '><section class="card" id="acdocs"></section></div>' +
       '<p class="help small">Las cargas de <b>presupuesto detallado</b> (FO-M1-P1-24), <b>ejecución presupuestal</b> (Z080, egresos por rubro) y el <b>XML de la MGA</b> actualizan esta estructura solas. Lo registrado aquí queda en la auditoría y reabre el visto bueno del registro.</p>';
 
+    $main.querySelectorAll('.acvig').forEach((c) => { c.onchange = () => cambiarVigencia(Number(c.value)); });
     $main.querySelectorAll('.actodas').forEach((c) => { c.onchange = (e) => { AC.todas = e.target.checked; const y = window.scrollY; acDetalle().then(() => window.scrollTo(0, y)); }; });
     $main.querySelectorAll('[data-actab]').forEach((t) => { t.onclick = () => { AC.tab = t.dataset.actab;
       $main.querySelectorAll('[data-actab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
