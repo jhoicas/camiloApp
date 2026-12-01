@@ -10,7 +10,6 @@ Se sale al mercado con **tres módulos**: creación de proyectos en **Aurora**, 
 |---|---|---|
 | 1–6 dic | Fusionar PR #1 y #2; confirmar código PI; el dueño del producto entrega reportes reales y acceso a Aurora; montar producción y respaldos | #8, #4, #16 |
 | 9–20 dic | Módulo de seguimiento | #6 |
-| 14–20 dic | Traslado interno | #7 |
 | 21–27 dic | Integración mínima Aurora → banco | #15 |
 | 28 dic – 9 ene | Pruebas con datos reales, revisión de seguridad interna, manual y capacitación | #16 |
 | Desde 12 ene | Salida al mercado y primeros pilotos | — |
@@ -33,7 +32,6 @@ Riesgo principal: el calendario depende de que esta semana lleguen los reportes 
 
 ## Fase 2 — Proyectos y seguimiento
 - #6 Módulo de seguimiento (metas, plan de acción, plan indicativo, avance físico).
-- #7 Traslado interno sobre valores registrados → concepto favorable.
 - #8 Confirmar formato del código PI / elemento PEP.
 
 ## Fase 3 — Contratación con IA (amarrada al proyecto)

@@ -26,9 +26,8 @@ Orden recomendado de trabajo:
 1. Fusionar PR #1 y luego PR #2.
 2. Migrar a PostgreSQL + respaldos automáticos + documentos en almacenamiento aparte (fase 1–2 de `04-dimensionamiento.md`).
 3. Módulo de seguimiento (con un reporte de ejecución y uno de PIIP reales del mismo mes).
-4. Traslado interno sobre valores registrados (alimenta el concepto favorable).
-5. Prueba de penetración externa.
-6. Piloto con 1–3 municipios.
+4. Prueba de penetración externa.
+5. Piloto con 1–3 municipios.
 
 ---
 
