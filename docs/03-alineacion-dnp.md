@@ -105,13 +105,89 @@ El banco debe hablar el mismo idioma que el DNP: ciclo del proyecto, cadena de v
 
 ---
 
-## 4. Orden sugerido de implementación
+## 4. La cadena completa: del plan de desarrollo al seguimiento del contrato
+
+Esta es la visión del producto. Cada eslabón debe heredar los datos del anterior, de modo que nadie vuelva a digitar lo que ya existe y siempre se pueda rastrear la cadena hacia atrás: contrato → actividad → producto → proyecto → meta del plan.
+
+```
+Plan de desarrollo ─► Proyectos (MGA/BPIN) ─► Plan indicativo ─► Plan de acción ─► PAA
+   ─► Contratación (necesidad → estudio de mercado → análisis del sector → estudio previo
+      → pliego definitivo → objeto del contrato) ─► Seguimiento (contrato, proyecto, plan)
+```
+
+| Eslabón | Base normativa (orientativa) | Estado en el repo | Qué falta |
+|---|---|---|---|
+| **Plan de desarrollo** (PDM/PDD) | Ley 152 de 1994 | ✅ Importa el Anexo 1, el PDT y el PDD (`src/pdd.js`, `src/pdt.js`). | Versionar el plan: los ajustes aprobados por el Concejo o la Asamblea crean una versión nueva. |
+| **Proyectos** | Decreto 1082 de 2015, Título 6 (sección 3) | ✅ Ficha, MGA, cadena de valor y homologación. | P1 a P6 de este documento. |
+| **Plan indicativo** | Ley 152 de 1994, art. 29 (cuatrienal, con planes de acción anuales) y Kit de Planeación Territorial / KITfinanciero del DNP | ⚠️ Aparece en Informes como «Próximamente». | Tabla `plan_indicativo (meta, linea_base, meta_cuatrienio, meta_vigencia × 4, recursos_vigencia × 4, ponderación)`, generada a partir del plan de desarrollo y editable por planeación. Depende de P3 (metas por vigencia). |
+| **Plan de acción** | Ley 152 de 1994, art. 41 | ✅ Formato municipal de 53 columnas (`src/informes.js`). | Que lea la vigencia del plan indicativo y marque las actividades que **requieren contratación**, porque estas alimentan el PAA. |
+| **PAA** (Plan Anual de Adquisiciones) | Decreto 1082 de 2015, art. 2.2.1.1.1.4.1 a 2.2.1.1.1.4.4; formato de Colombia Compra Eficiente para SECOP II | ❌ No existe. | Tabla `paa_lineas` (código UNSPSC, descripción, fecha estimada de inicio, duración, modalidad, fuente, valor estimado y valor de la vigencia, responsable) **vinculada a actividad × fuente**. Exportar en el formato de cargue de SECOP II. Registrar las versiones del PAA, porque se actualiza durante el año. |
+| **Necesidad** | Decreto 1082 de 2015, art. 2.2.1.1.2.1.1 (num. 1) | ❌ | Ver §5. |
+| **Estudio de mercado** | Parte del análisis del sector y de los estudios previos | ❌ | Ver §5. |
+| **Análisis del sector** | Decreto 1082 de 2015, art. 2.2.1.1.1.6.1 (perspectiva legal, comercial, financiera, organizacional, técnica y de riesgo) y guía de Colombia Compra Eficiente | ❌ | Ver §5. |
+| **Estudio previo** | Decreto 1082 de 2015, art. 2.2.1.1.2.1.1 | ❌ | Ver §5. |
+| **Pliego definitivo** | Ley 2022 de 2020 y Documentos Tipo de Colombia Compra Eficiente (obligatorios e inalterables en sus condiciones habilitantes y de escogencia) | ❌ | Ver §5. Si existe Documento Tipo para la modalidad y el sector, el sistema **parte de él** y bloquea las secciones inalterables. |
+| **Objeto del contrato / contrato** | Estatuto General de Contratación | ⚠️ La tabla `contratos` es un registro manual con enlace a SECOP. | Vincular el contrato a su línea del PAA y a su proceso, y heredar el objeto, el valor, el plazo y la fuente. |
+| **Seguimiento** | Decreto 1082 de 2015, art. 2.2.6.5.x (proyecto) y supervisión e interventoría (contrato) | ⚠️ Financiero sí; físico parcial. | P3, más el avance del contrato (informes de supervisión, pagos y actas), que alimenta el avance de la actividad y del producto. |
+
+### Modelo de datos sugerido para el tramo contractual
+
+```
+paa_lineas ─┬─ actividad_fuentes (de dónde sale la plata)
+            └─ procesos_contratacion (1 línea PAA → 0..n procesos)
+                 ├─ proceso_documentos (tipo: necesidad | estudio_mercado | analisis_sector
+                 │                      | estudio_previo | matriz_riesgos | proyecto_pliego
+                 │                      | pliego_definitivo; versión, estado, autor, revisor, sha256)
+                 ├─ cotizaciones (proveedor, fecha, valor, soporte)  ← base del estudio de mercado
+                 └─ contratos (ya existe; agregar proceso_id y paa_linea_id)
+                      └─ contrato_seguimiento (mes, avance físico, pagos, informe de supervisión)
+```
+
+---
+
+## 5. Contratación asistida por IA: cómo hacerla bien
+
+Hoy, «Formulación IA» solo enlaza a AuroraApp e importa el XML de la MGA. La propuesta es un **asistente de documentos precontractuales** dentro del banco. Su ventaja frente a una IA genérica es que ya conoce el proyecto, la meta, el producto, la actividad, la fuente y el valor, y redacta a partir de esos datos.
+
+**Qué hace la IA en cada documento:**
+
+| Documento | Lo que la IA redacta | Lo que pone el sistema (no la IA) | Lo que firma o decide una persona |
+|---|---|---|---|
+| Necesidad | Descripción de la necesidad y su relación con la meta del plan y el producto MGA | Meta, producto, BPIN y actividad (del banco) | Área técnica solicitante |
+| Estudio de mercado | Resumen y análisis de las cotizaciones | **Cotizaciones reales** cargadas, precios históricos de SECOP II, promedio y dispersión calculados en código | Área técnica |
+| Análisis del sector | Borrador de las seis perspectivas (legal, comercial, financiera, organizacional, técnica y de riesgo) | Datos de SECOP II / Datos Abiertos (contratos similares, oferentes, valores) | Área técnica y jurídica |
+| Estudio previo | Borrador completo con la estructura del art. 2.2.1.1.2.1.1 | Valor (del estudio de mercado), CDP, fuente, línea del PAA y código UNSPSC | Ordenador del gasto |
+| Pliego definitivo | Solo las secciones **editables** del Documento Tipo, o el pliego completo si no hay Documento Tipo | Plantilla del Documento Tipo vigente con sus secciones inalterables bloqueadas | Comité evaluador y jurídica |
+| Objeto del contrato | Redacción precisa del objeto, coherente con el estudio previo | — | Jurídica |
+
+**Reglas no negociables** (coherentes con el principio de `01-arquitectura-y-plan.md`: «la plataforma nunca inventa cifras municipales»):
+
+1. **La IA no inventa cifras.** Valores, cantidades, precios y presupuesto salen de datos cargados o calculados en código. Si falta un dato, el borrador deja un marcador `[FALTA: …]` y no se puede aprobar mientras exista.
+2. **Documentos Tipo:** la IA no toca las condiciones habilitantes, los factores de escogencia ni la ponderación. El sistema valida que esas secciones coincidan, carácter por carácter, con la plantilla oficial.
+3. **Toda salida es un borrador.** Pasa por estados `borrador_ia → en_revision → aprobado` con un responsable humano, y la auditoría registra qué escribió la IA y qué cambió la persona (diff).
+4. **Trazabilidad del prompt:** se guarda el modelo, la versión de la plantilla y los datos de entrada que se usaron, para poder responder a control interno o a un órgano de control.
+5. **Datos personales (Ley 1581):** no se envían a la IA nombres, cédulas ni NIT de personas naturales. Se seudonimizan antes y se restituyen después.
+6. **Revisión normativa:** las plantillas y la lista de verificación de cada documento las aprueba el área jurídica de cada entidad (por tenant), no el proveedor.
+
+**Implementación técnica sugerida:**
+- Módulo `src/ia/` con un adaptador al proveedor del modelo, para no amarrarse a uno solo. La clave de API va por tenant o por plataforma, en variable de entorno, nunca en el repo.
+- Plantillas versionadas por tipo de documento y modalidad (`plantillas/estudio_previo/minima_cuantia/v1.md`), con campos `{{proyecto.bpin}}` que se llenan desde el banco **antes** de llamar a la IA.
+- Salida estructurada en JSON por secciones, validada contra un esquema y renderizada a Word o PDF.
+- Las pruebas no llaman a la IA real: usan respuestas grabadas y verifican que no aparezcan cifras ausentes de los datos de entrada.
+
+---
+
+## 6. Orden sugerido de implementación
 
 1. **P1 + P6**: estados, fases, historial y limpieza. Es la base de todo lo demás.
 2. **P2**: trámites y lista de requisitos, que reemplaza la hoja de revisión documental.
 3. **P3**: metas por vigencia, avance físico y línea base. Con esto, el seguimiento queda completo según el decreto.
-4. **P5**: catálogos.
-5. **P4**: regionalización y focalización.
+4. **Plan indicativo** (§4), que se apoya en P3.
+5. **PAA** vinculado a actividad × fuente, con exportación a SECOP II.
+6. **Procesos de contratación y documentos precontractuales**, primero sin IA (plantillas y flujo de aprobación) y **después** con el asistente de IA (§5).
+7. **P5**: catálogos (y el código UNSPSC para el PAA).
+8. **P4**: regionalización y focalización.
+9. **Seguimiento del contrato**, que alimenta el avance físico de la actividad.
 
 Cada punto debe llegar con su migración en `db.js` (idempotente, como las actuales), sus pruebas en `test/` y su reflejo en el prototipo si afecta a `core.cjs` (`npm run sync-core`).
 
@@ -125,3 +201,6 @@ Cada punto debe llegar con su migración en `db.js` (idempotente, como las actua
 - DNP, *Guía para la construcción y estandarización de la cadena de valor*, versión 6.0, 2019.
 - DNP, Catálogos de productos, de la EDT y de políticas transversales: <https://dnp.gov.co/LaEntidad_/subdireccion-general-inversiones-seguimiento-evaluacion/direccion-proyectos-informacion-para-inversion-publica/Paginas/catalagos.aspx>
 - PIIP: <https://piip.dnp.gov.co> · Manuales MGA: <https://mgaayuda.dnp.gov.co>
+- Decreto 1082 de 2015, Parte 2, Título 1 (contratación): art. 2.2.1.1.1.4.1 y ss. (PAA), 2.2.1.1.1.6.1 (análisis del sector), 2.2.1.1.2.1.1 (estudios y documentos previos).
+- Ley 2022 de 2020 y resoluciones de Documentos Tipo de Colombia Compra Eficiente (verificar las versiones vigentes antes de cada implementación).
+- Ley 152 de 1994, art. 29 (plan indicativo) y art. 41 (planes de acción territoriales); DNP, KITfinanciero, *Plan Indicativo*.
