@@ -20,6 +20,16 @@ Decisiones para llegar:
 - **Sin cobro por módulos todavía (#5):** se vende un paquete único con los tres módulos.
 - **Ventana de venta:** enero a junio de 2027, antes de las restricciones de contratación por la ley de garantías de las elecciones de octubre.
 
+### Quién hace qué (para no saturar a Yoiner)
+
+| Dueño del producto + Claude (`producto-y-claude`) | Yoiner (`yoiner`) |
+|---|---|
+| #6 Seguimiento (Claude programa en ramas con PR; Yoiner revisa y fusiona) | #4 Respaldos y ambientes |
+| #8 Código PI | #16 Producción con HTTPS y revisión de seguridad interna |
+| #15 Integración Aurora → banco | Revisar y fusionar los PR |
+| #17 Manual, capacitación, material comercial y borradores legales | #3 PostgreSQL (febrero–marzo) |
+| #9, #10, #11 Contratación con IA: SECOP, cerebro, plantillas y flujo (diseño y prototipo; Yoiner integra después) | |
+
 Riesgo principal: el calendario depende de que esta semana lleguen los reportes reales (ejecución y PIIP del mismo mes), la confirmación del código PI y el acceso a Aurora.
 
 ## Fase 0 — Cerrar lo hecho
