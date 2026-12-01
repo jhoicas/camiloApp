@@ -203,3 +203,6 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 @media (max-width:760px){.fingrid{grid-template-columns:80px 1fr;}.fingrid > :nth-child(n+3){grid-column:span 1}.fincab{display:none}}
 .finprod{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:var(--sunk)}
 .finprod:first-child{margin-top:0}
+.finobj{border-left:3px solid var(--brand);padding-left:12px;margin-top:16px}
+.finobj .finprod{margin-left:12px}
+.campo .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}

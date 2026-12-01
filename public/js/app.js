@@ -996,11 +996,11 @@
     const filasFin = () => {
       const celda = (v, cls) => '<div class="v' + (cls ? ' ' + cls : '') + '">' + (v == null || v === '' ? '<span class="mut">—</span>' : v) + '</div>';
       let total = 0;
-      const bloques = V.objetivos.flatMap((o) => o.productos).map((x) => {
+      const producto = (x) => {
         const filas = [];
         visibles(x).forEach((a) => { if (!a.fuentes.length) filas.push({ a, f: null }); a.fuentes.forEach((f) => filas.push({ a, f })); });
         const sub = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0); total += sub;
-        return '<div class="finprod"><div class="campos"><div class="campo"><label>Número del producto</label><div class="v"><b>' + esc(x.codigoCatalogo || '—') + '</b></div></div>' +
+        return '<div class="finprod"><div class="campos"><div class="campo"><label>Número del producto</label><div class="v' + (x.codigoCatalogo ? '' : ' falta') + '"><b>' + esc(x.codigoCatalogo || 'Por completar') + '</b></div></div>' +
             '<div class="campo ancho" style="grid-column:span 3"><label>Producto</label><div class="v"><b>' + esc(x.nombre) + '</b></div></div></div>' +
           '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo ' + AC.vig + '</label><label>Fuente</label><label>Número de la fuente</label><span></span></div>' +
           (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(esc(a.nombre)) +
@@ -1008,8 +1008,14 @@
             '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) : '') + '</div></div>').join('')
             : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
           '<div class="fingrid fintot"><div class="v"><b>Subtotal del producto</b></div><div class="v n"><b>' + money(sub) + '</b></div><div></div><div></div><span></span></div></div>';
-      });
-      return '<section class="card">' + bloques.join('') + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><span></span></div></section>';
+      };
+      // Estructura del marco lógico: proyecto → objetivo general → cada objetivo específico → sus productos (con número) → actividades.
+      // Si un objetivo específico no está registrado, igual se conserva el nivel en la estructura.
+      const objetivos = V.objetivos.map((o) => '<div class="finobj"><div class="campos"><div class="campo" style="grid-column:1/-1"><label>Objetivo específico ' + o.n + '</label><div class="v' + (o.texto ? '' : ' falta') + '">' +
+          (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></div>' + o.productos.map(producto).join('') + '</div>').join('');
+      return '<section class="card"><div class="campos"><div class="campo" style="grid-column:1/-1"><label>Nombre del proyecto</label><div class="v"><b>' + esc(P.nombre) + '</b></div></div>' +
+          '<div class="campo" style="grid-column:1/-1"><label>Objetivo general</label><div class="v' + (P.objetivo ? '' : ' falta') + '">' + (P.objetivo ? esc(P.objetivo) : 'Por completar') + '</div></div></div>' +
+        objetivos + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><span></span></div></section>';
     };
     // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
     const A = P.arbol || null;
@@ -1040,7 +1046,10 @@
       (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
       '<div class="tabs" role="tablist" style="margin-top:12px">' + TABS_AC.map(([k, t]) => '<button type="button" class="tab" role="tab" data-actab="' + k + '" aria-selected="' + (AC.tab === k) + '">' + esc(t) + '</button>').join('') + '</div>' +
       '<div data-panel="resumen"' + (AC.tab === 'resumen' ? '' : ' hidden') + '>' + resumen + '</div>' +
-      '<div data-panel="cadena"' + (AC.tab === 'cadena' ? '' : ' hidden') + '>' + barraVig + V.objetivos.map(bloqueObjetivo).join('') +
+      '<div data-panel="cadena"' + (AC.tab === 'cadena' ? '' : ' hidden') + '>' + barraVig +
+        '<section class="card"><span class="lab">Marco lógico</span><div class="campos" style="margin-top:4px">' + cuadro('Nombre del proyecto', esc(P.nombre), { ancho: true }) +
+        cuadro('Objetivo general', P.objetivo ? esc(P.objetivo) : '', { ancho: true, falta: !P.objetivo }) + '</div></section>' +
+        V.objetivos.map(bloqueObjetivo).join('') +
         (ed ? '<div class="row">' + btn('obj-nuevo', '+ Objetivo específico (con su primer producto)', {}, 'pri') + '</div>' : '') + '</div>' +
       '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig.replace(/<button[^]*?<\/button>/, '') + '<p class="small mut">Una fila por actividad y fuente: si la fuente cambia, la actividad se repite. Compromisos, obligaciones y pagos están en Ejecución vs PIIP.</p>' +
         filasFin() + '</div>' +
