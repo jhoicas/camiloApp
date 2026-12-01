@@ -2,6 +2,27 @@
 
 **Diciembre de 2026.** Cada tarea es un issue en GitHub. Ciclos de 2 semanas con demostración final usando datos reales; nada entra a `main` sin pruebas en verde.
 
+## Lanzamiento: enero de 2027
+
+Se sale al mercado con **tres módulos**: creación de proyectos en **Aurora**, **registro y actualización de proyectos** y **seguimiento**. Todo lo demás va después (etiqueta `despues-del-lanzamiento`). Las tareas del lanzamiento tienen la etiqueta `lanzamiento-enero`.
+
+| Semana | Qué | Tareas |
+|---|---|---|
+| 1–6 dic | Fusionar PR #1 y #2; confirmar código PI; el dueño del producto entrega reportes reales y acceso a Aurora; montar producción y respaldos | #8, #4, #16 |
+| 9–20 dic | Módulo de seguimiento | #6 |
+| 14–20 dic | Traslado interno | #7 |
+| 21–27 dic | Integración mínima Aurora → banco | #15 |
+| 28 dic – 9 ene | Pruebas con datos reales, revisión de seguridad interna, manual y capacitación | #16 |
+| Desde 12 ene | Salida al mercado y primeros pilotos | — |
+
+Decisiones para llegar:
+- **SQLite se queda para el lanzamiento** (sirve para pocas entidades, `04-dimensionamiento.md`), con respaldos diarios probados. La migración a PostgreSQL (#3) se hace en febrero–marzo, antes de pasar de 10 entidades.
+- **La prueba de seguridad externa (#12)** se agenda para el primer trimestre; para enero, revisión interna.
+- **Sin cobro por módulos todavía (#5):** se vende un paquete único con los tres módulos.
+- **Ventana de venta:** enero a junio de 2027, antes de las restricciones de contratación por la ley de garantías de las elecciones de octubre.
+
+Riesgo principal: el calendario depende de que esta semana lleguen los reportes reales (ejecución y PIIP del mismo mes), la confirmación del código PI y el acceso a Aurora.
+
 ## Fase 0 — Cerrar lo hecho
 - Revisar y fusionar PR #1 y después PR #2.
 
