@@ -1050,8 +1050,7 @@
       '<section class="card"><span class="lab">Problema, causas y efectos</span><div class="campos" style="margin-top:4px">' + cuadro('Problema central', A && A.problema ? esc(A.problema) : '', { ancho: true, falta: !(A && A.problema) }) +
         (A && A.descripcion ? cuadro('Descripción de la situación', esc(A.descripcion), { ancho: true }) : '') + '</div>' +
         (A ? listaCausas(A.causas, 'Causa directa') + listaCausas(A.efectos, 'Efecto directo') : '<p class="small mut">Aún no se ha registrado el árbol de problemas (se carga con el XML de la MGA o en la ficha del proyecto).</p>') + '</section>';
-    const nProd = V.objetivos.reduce((t, o) => t + o.productos.length, 0);
-    const TABS_AC = [['resumen', 'Resumen del proyecto'], ['cadena', 'Objetivos, productos y actividades (' + nProd + ')'], ['financiero', 'Financiero ' + AC.vig], ['documentos', 'Documentos']];
+    const TABS_AC = [['resumen', 'Resumen del proyecto'], ['cadena', 'Objetivos y actividades'], ['financiero', 'Financiero'], ['documentos', 'Documentos']];
     const barraVig = '<div class="row">' + (ed ? btn('radicar', 'Radicación inicial ' + (AC.vig + 1) + ': crear las actividades de la nueva vigencia', {}, 'pri') : '') +
         '<label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" class="actodas"' + (AC.todas ? ' checked' : '') + '> Mostrar actividades de todas las vigencias</label>' +
         '<span class="small mut">Cada actividad pertenece a una vigencia (la del valor definitivo o la ejecución). Se muestra la vigencia ' + AC.vig + ' del selector de la barra lateral.</span></div>';
