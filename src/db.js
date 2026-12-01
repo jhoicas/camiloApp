@@ -404,6 +404,7 @@ export function openDb(file) {
   if (!cols.includes('productos_json')) db.exec('ALTER TABLE proyectos ADD COLUMN productos_json TEXT');
   const pc = db.prepare('PRAGMA table_info(proyecto_productos)').all().map((c) => c.name);
   if (!pc.includes('objetivo_especifico')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN objetivo_especifico TEXT NOT NULL DEFAULT ''");
+  const yaBloqueo = db.prepare('PRAGMA table_info(proyecto_actividades)').all().some((c) => c.name === 'bloqueada');
   for (const [t, col, tipo] of [['fuente_ejecucion', 'compromisos', 'REAL'], ['sap_ejecucion', 'compromisos', 'REAL'], ['actividad_fuentes', 'ccpet_codigo', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'ccpet_nombre', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'unidad', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'cantidad', 'REAL'], ['sap_ejecucion', 'mascara', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'codigo_elemento', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'definitivo', 'REAL'], ['actividad_fuentes', 'definitivo_origen', "TEXT NOT NULL DEFAULT ''"],
@@ -419,8 +420,14 @@ export function openDb(file) {
     // Adición: más dinero para una misma actividad (de otra fuente o de la misma), con su explicación
     ['actividad_fuentes', 'tipo', "TEXT NOT NULL DEFAULT 'inicial'"], ['actividad_fuentes', 'observacion', "TEXT NOT NULL DEFAULT ''"],
     // Elemento PEP de la actividad: PI del proyecto + número del producto + orden de la actividad (o el que asigne el sistema financiero)
-    ['proyecto_actividades', 'pep', "TEXT NOT NULL DEFAULT ''"]]) {
+    ['proyecto_actividades', 'pep', "TEXT NOT NULL DEFAULT ''"],
+    // Bloqueo al aprobar el registro: lo registrado no se edita; solo se adicionan actividades y fuentes nuevas
+    ['proyecto_actividades', 'bloqueada', 'INTEGER NOT NULL DEFAULT 0'], ['actividad_fuentes', 'bloqueada', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
+  }
+  if (!yaBloqueo) {   // proyectos con el registro ya aprobado: lo existente queda bloqueado desde esta versión
+    db.exec("UPDATE proyecto_actividades SET bloqueada = 1 WHERE proyecto_id IN (SELECT proyecto_id FROM vobos WHERE tipo = 'registro' AND decision = 'aprobado')");
+    db.exec("UPDATE actividad_fuentes SET bloqueada = 1 WHERE proyecto_id IN (SELECT proyecto_id FROM vobos WHERE tipo = 'registro' AND decision = 'aprobado')");
   }
   if (!pc.includes('codigo_catalogo')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT ''");
   if (!pc.includes('meta_transcripcion')) db.exec('ALTER TABLE proyecto_productos ADD COLUMN meta_transcripcion TEXT');

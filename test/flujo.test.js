@@ -85,7 +85,10 @@ test('viabilizador: registro y mes idóneos; devolver exige observación; cambio
   // el formulador corrige el mes → vuelve a pendiente; la ficha también
   await new Promise((r) => setTimeout(r, 5));
   await fo.post(`/api/proyectos/${p.id}/fuentes/${fu.id}/ejecucion`, { vigencia: 2026, meses: { 9: { definitivo: '200000000', obligaciones: '90000000', pagos: '50000000' } } });
-  await fo.post('/api/proyectos/' + p.id, { objetivo: 'Cambio posterior' });
+  // registrado: los datos ya no se editan (409); lo único que se puede es adicionar una actividad o fuente nueva, que reabre el VoBo
+  assert.equal((await fo.post('/api/proyectos/' + p.id, { objetivo: 'Cambio posterior' })).statusCode, 409);
+  const act = (await fo.get('/api/proyectos/' + p.id)).json().cadena.productos[0].actividades[0];
+  assert.equal((await fo.post(`/api/proyectos/${p.id}/actividades/${act.id}/fuentes`, { codigo: 'F-02', nombre: 'SGP' })).statusCode, 200);
   f = (await vi.get('/api/proyectos/' + p.id)).json();
   assert.equal(f.vobo.meses[0].estado, 'pendiente');
   assert.equal(f.vobo.registro.estado, 'pendiente');
@@ -94,7 +97,7 @@ test('viabilizador: registro y mes idóneos; devolver exige observación; cambio
 
   // el administrador (que también da VoBo) no puede aprobar lo que él mismo registró
   const ad = await e.sesion('admin@demo.test');
-  await ad.post('/api/proyectos/' + p.id, { objetivo: 'Cambio del admin' });
+  assert.equal((await ad.post(`/api/proyectos/${p.id}/actividades/${act.id}/fuentes`, { codigo: 'F-03', nombre: 'Crédito' })).statusCode, 200);
   assert.equal((await ad.post('/api/proyectos/' + p.id + '/vobo', { tipo: 'registro', decision: 'idoneo' })).statusCode, 403);
   assert.ok(e.auditoria('vobo.aprobado').length >= 2);
   await e.fin();

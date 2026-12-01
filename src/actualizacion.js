@@ -47,6 +47,10 @@ function proyecto(db, ctx, id) {
 function exigir(ctx, p) {
   if (!puedeEditar(ctx, p)) throw new ErrorUsuario('Su rol no puede actualizar este proyecto.', 403);
 }
+// ¿El registro del proyecto ya fue aprobado (visto bueno del registro)? Desde entonces la estructura queda bloqueada
+export const registrado = (db, proyectoId) => !!db.prepare("SELECT 1 FROM vobos WHERE proyecto_id = ? AND tipo = 'registro' AND decision = 'aprobado' LIMIT 1").get(Number(proyectoId));
+const MSG_BLOQ = 'El proyecto ya fue registrado: lo registrado no se modifica. Solo se pueden adicionar actividades o fuentes nuevas.';
+function exigirSinRegistro(db, p) { if (registrado(db, p.id)) throw new ErrorUsuario(MSG_BLOQ, 409); }
 function tocar(db, ctx, p) {
   db.prepare('UPDATE proyectos SET actualizado_por = ?, actualizado_en = ? WHERE id = ?').run(ctx.user.id, ahora(), p.id);
 }
@@ -105,7 +109,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
     .forEach((r) => { if (!vigsAct.has(r.a)) vigsAct.set(r.a, new Set()); vigsAct.get(r.a).add(r.v); });
   const fuentesDe = (aid) => fts.filter((f) => f.actividad_id === aid).map((f) => {
     const c = f.ult_mes ? corte.get(f.id, vigencia, f.ult_mes) : null;
-    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, adicion: f.tipo === 'adicion', observacion: f.observacion || '', ccpet: f.ccpet_codigo || '',
+    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, adicion: f.tipo === 'adicion', observacion: f.observacion || '', ccpet: f.ccpet_codigo || '', bloqueada: !!f.bloqueada,
       definitivo: f.def_vig, origen: f.def_origen || '', mes: f.ult_mes || null,
       compromisos: c ? c.compromisos : null, obligaciones: c ? c.obligaciones : null, pagos: c ? c.pagos : null, origenEjecucion: c ? c.origen : '' };
   });
@@ -151,7 +155,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
     const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
       id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0,
       ficha: Object.fromEntries(Object.entries(CAMPOS_TAREA).map(([k, [col]]) => [k, a[col] || ''])),
-      vigencia: a.vigencia || null, pepSugerido: pepSugerido(x, a),
+      vigencia: a.vigencia || null, pepSugerido: pepSugerido(x, a), bloqueada: !!a.bloqueada,
       vigencias: a.vigencia ? [a.vigencia] : [...(vigsAct.get(a.id) || [])].sort(),
       enVigencia: a.vigencia ? a.vigencia === vigencia : (!vigsAct.has(a.id) || vigsAct.get(a.id).has(vigencia)),
       // Campos que faltan para tener la tarea completa en el sistema financiero (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
@@ -197,7 +201,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
 
 // ---- Nombre y objetivo general ----
 export function editarProyecto(db, ctx, id, body) {
-  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const p = proyecto(db, ctx, id); exigir(ctx, p); exigirSinRegistro(db, p);
   const nuevos = {};
   if ('nombre' in body) { nuevos.nombre = txt(body.nombre, LARGO.nombreProyecto); if (!nuevos.nombre) throw new ErrorUsuario('Escribe el nombre del proyecto.'); }
   if ('objetivo' in body) nuevos.objetivo = txt(body.objetivo, LARGO.objetivo);
@@ -208,7 +212,7 @@ export function editarProyecto(db, ctx, id, body) {
 
 // ---- Objetivo específico: renombrarlo cambia el texto en todos sus productos ----
 export function renombrarObjetivo(db, ctx, id, body) {
-  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const p = proyecto(db, ctx, id); exigir(ctx, p); exigirSinRegistro(db, p);
   const antes = txt(body.antes, LARGO.objetivoEspecifico), despues = txt(body.despues, LARGO.objetivoEspecifico);
   if (!despues) throw new ErrorUsuario('Escribe el objetivo específico.');
   const ids = db.prepare('SELECT id, objetivo_especifico FROM proyecto_productos WHERE proyecto_id = ?').all(p.id)
@@ -233,7 +237,7 @@ function datosProducto(body) {
   return d;
 }
 export function crearProducto(db, ctx, id, body) {
-  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const p = proyecto(db, ctx, id); exigir(ctx, p); exigirSinRegistro(db, p);
   const d = datosProducto({ nombre: '', ...body });
   const orden = (db.prepare('SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM proyecto_productos WHERE proyecto_id = ?').get(p.id) || {}).o || 0;
   let nuevo;
@@ -247,14 +251,14 @@ export function crearProducto(db, ctx, id, body) {
   return { proyectoId: p.id, id: nuevo, despues: d };
 }
 export function editarProducto(db, ctx, id, pid, body) {
-  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const p = proyecto(db, ctx, id); exigir(ctx, p); exigirSinRegistro(db, p);
   const x = producto(db, p, pid);
   const d = diferencias(x, datosProducto(body));
   if (Object.keys(d).length) tx(db, () => { actualizar(db, 'proyecto_productos', x.id, d); tocar(db, ctx, p); });
   return { proyectoId: p.id, id: x.id, cambios: d };
 }
 export function quitarProducto(db, ctx, id, pid) {
-  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const p = proyecto(db, ctx, id); exigir(ctx, p); exigirSinRegistro(db, p);
   const x = producto(db, p, pid);
   if (x.meta_key) throw new ErrorUsuario('El producto está homologado con una meta del plan; quita primero la homologación.', 409);
   const conFuentes = db.prepare('SELECT COUNT(*) AS n FROM actividad_fuentes f JOIN proyecto_actividades a ON a.id = f.actividad_id WHERE a.producto_id = ?').get(x.id).n;
@@ -302,6 +306,7 @@ export function crearActividad(db, ctx, id, pid, body) {
 export function editarActividad(db, ctx, id, aid, body) {
   const p = proyecto(db, ctx, id); exigir(ctx, p);
   const a = actividad(db, p, aid);
+  if (a.bloqueada) throw new ErrorUsuario(MSG_BLOQ, 409);
   const d = diferencias(a, datosActividad(body));
   if ('productoId' in body && Number(body.productoId) !== a.producto_id) {
     const destino = producto(db, p, body.productoId);   // mover la actividad a otro producto del mismo proyecto
@@ -317,6 +322,7 @@ export function editarActividad(db, ctx, id, aid, body) {
 export function quitarActividad(db, ctx, id, aid) {
   const p = proyecto(db, ctx, id); exigir(ctx, p);
   const a = actividad(db, p, aid);
+  if (a.bloqueada) throw new ErrorUsuario(MSG_BLOQ, 409);
   if (db.prepare('SELECT 1 FROM actividad_fuentes WHERE actividad_id = ? LIMIT 1').get(a.id))
     throw new ErrorUsuario('La actividad tiene fuentes de financiación (y posiblemente ejecución); no se puede quitar.', 409);
   tx(db, () => { db.prepare('DELETE FROM proyecto_actividades WHERE id = ?').run(a.id); tocar(db, ctx, p); });
@@ -408,7 +414,7 @@ export function radicacionInicial(db, ctx, id, body) {
 
 // ---- Meta del producto para una vigencia: lo que se debe alcanzar ese año ----
 export function fijarMetaVigencia(db, ctx, id, pid, body) {
-  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const p = proyecto(db, ctx, id); exigir(ctx, p); exigirSinRegistro(db, p);
   const x = producto(db, p, pid);
   const vig = vigenciaValida(body.vigencia);
   if (!vig) throw new ErrorUsuario('Vigencia inválida.');
@@ -446,5 +452,8 @@ export function asignarPep(db, tenantId, proyectoId) {
       });
     });
   });
+  // Lo registrado queda bloqueado: actividades y fuentes existentes
+  db.prepare('UPDATE proyecto_actividades SET bloqueada = 1 WHERE proyecto_id = ?').run(p.id);
+  db.prepare('UPDATE actividad_fuentes SET bloqueada = 1 WHERE proyecto_id = ?').run(p.id);
   return { asignados: n };
 }

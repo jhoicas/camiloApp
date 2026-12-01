@@ -262,6 +262,7 @@ export function guardarFuente(db, ctx, p, actividadId, body, fuenteId) {
   if (fuenteId) {
     const f = fuente(db, ctx.tenant.id, p.id, fuenteId);
     if (f.actividad_id !== a.id) throw new ErrorUsuario('Fuente no encontrada.', 404);
+    if (f.bloqueada) throw new ErrorUsuario('El proyecto ya fue registrado: la fuente registrada no se modifica. Puede adicionar una fuente nueva o una adición.', 409);
     db.prepare('UPDATE actividad_fuentes SET fuente_codigo = ?, fuente_nombre = ?, pep = ? WHERE id = ?').run(d.fuente_codigo, d.fuente_nombre, d.pep, f.id);
     if ('observacion' in body) db.prepare('UPDATE actividad_fuentes SET observacion = ? WHERE id = ?').run(observacion, f.id);
     if (ccpet !== null) db.prepare('UPDATE actividad_fuentes SET ccpet_codigo = ? WHERE id = ?').run(ccpet, f.id);
@@ -283,6 +284,7 @@ export function guardarFuente(db, ctx, p, actividadId, body, fuenteId) {
 export function quitarFuente(db, ctx, p, fuenteId) {
   if (!puedeEjecucion(ctx, p)) throw new ErrorUsuario('Su rol no puede modificar fuentes de este proyecto.', 403);
   const f = fuente(db, ctx.tenant.id, p.id, fuenteId);
+  if (f.bloqueada) throw new ErrorUsuario('El proyecto ya fue registrado: la fuente registrada no se quita.', 409);
   tocar(db, ctx.tenant.id, p.id, ctx.user.id);
   const meses = db.prepare('SELECT vigencia, mes, definitivo, compromisos, obligaciones, pagos, origen FROM fuente_ejecucion WHERE fuente_id = ?').all(f.id);
   db.prepare('DELETE FROM actividad_fuentes WHERE id = ?').run(f.id);

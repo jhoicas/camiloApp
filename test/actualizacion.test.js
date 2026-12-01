@@ -369,3 +369,31 @@ test('elemento PEP: aparece al aprobar el registro (PI + número del producto + 
     assert.equal(f.vobo.registro.estado, 'aprobado');
   } finally { await fin(); }
 });
+
+test('registrado: queda bloqueado; solo se adicionan actividades y fuentes nuevas', async () => {
+  const { sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    let v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    const x = v.objetivos[0].productos[0], a = x.actividades[0];
+    const f0 = (await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '1', nombre: 'SGP', definitivo: 100, vigencia: 2026 })).json();
+    const vi = await sesion('viabilizador@demo.test');
+    assert.equal((await vi.post('/api/proyectos/' + p.id + '/vobo', { tipo: 'registro', decision: 'aprobado' })).statusCode, 200);
+    v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    const fid = v.objetivos[0].productos[0].actividades.find((y) => y.id === a.id).fuentes[0].id;
+    // Bloqueado: proyecto, objetivo, producto, meta, actividad registrada y su fuente
+    for (const [url, body] of [['/proyecto', { objetivo: 'x' }], ['/objetivo', { antes: v.objetivos[0].texto, despues: 'otro' }], ['/productos', { nombre: 'Nuevo', meta: 1 }],
+      ['/productos/' + x.id, { meta: 99 }], ['/productos/' + x.id + '/meta-vigencia', { vigencia: 2026, meta: 1 }], ['/actividades/' + a.id, { ccpet: '1' }], ['/actividades/' + a.id + '/quitar', {}]])
+      assert.equal((await fo.post('/api/actualizacion/' + p.id + url, body)).statusCode, 409, url);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/fuentes/' + fid, { codigo: '1', nombre: 'SGP', definitivo: 5, vigencia: 2026 })).statusCode, 409);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/fuentes/' + fid + '/quitar')).statusCode, 409);
+    // Permitido: actividad nueva (editable hasta la próxima aprobación), fuente nueva y adición
+    const r = await fo.post('/api/actualizacion/' + p.id + '/productos/' + x.id + '/actividades', { nombre: 'Actividad adicional', vigencia: 2026 });
+    assert.equal(r.statusCode, 201);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + r.json().id, { ccpet: '2320202009' })).statusCode, 200);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '2', nombre: 'Propios', definitivo: 50, vigencia: 2026 })).statusCode, 200);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '1', nombre: 'SGP', definitivo: 25, vigencia: 2026, adicion: true })).statusCode, 200);
+    assert.ok(f0);
+  } finally { await fin(); }
+});

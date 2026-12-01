@@ -941,7 +941,9 @@
   async function acDetalle() {
     const V = await api('/api/actualizacion/' + AC.id + '?vigencia=' + VIG);
     AC.vig = V.vigencia;   // la vigencia es la del selector de la barra lateral
-    const P = V.proyecto, R = V.resumen, ed = V.editable, fed = V.fuentesEditables;
+    const P = V.proyecto, R = V.resumen, fed = V.fuentesEditables;
+    // Registrado (visto bueno del registro): todo queda bloqueado; solo se adicionan actividades, fuentes y adiciones
+    const reg = V.registroAprobado, edAdd = V.editable, ed = V.editable && !reg;
     const btn = (acc, txt, data, cls) => '<button type="button" class="b sm ' + (cls || 'ghost') + '" data-acc="' + acc + '"' + Object.entries(data || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('') + '>' + txt + '</button>';
     const kpi = (t, v, s, warn) => '<div class="kpi' + (warn ? ' warn' : '') + '"><span>' + t + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
     // Todo en cuadros, como la ficha del sistema financiero: etiqueta arriba y el valor en su cuadro
@@ -976,16 +978,16 @@
             '<div class="campo"><label>Meta a alcanzar en ' + AC.vig + '</label><div class="v n' + (x.metaVigencia == null ? ' falta' : '') + '">' + metaVig + '</div></div>' +
             '<div class="campo"><label>Subtotal ' + AC.vig + '</label><div class="v n"><b>' + money(sub) + '</b></div></div></div>' +
             '<span class="small mut">' + filas.length + ' actividad(es) · clic para desplegar</span></summary>' +
-          '<div data-ancla><div class="row" style="margin-top:8px">' + (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
-            (V.homologable && V.planCargado ? btn('homologar', x.metaPlan ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar producto', { pid: x.id }) : '') + '</div>' +
+          '<div data-ancla><div class="row" style="margin-top:8px">' + (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) : '') + (edAdd ? btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
+            (V.homologable && V.planCargado && !reg ? btn('homologar', x.metaPlan ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar producto', { pid: x.id }) : '') + '</div>' +
           '<div class="campos" style="margin-top:8px"><div class="campo" style="grid-column:1/-1"><label>Meta del plan de desarrollo que homologa</label><div class="v' + (x.metaPlan ? '' : ' falta') + '">' +
             (x.metaPlan ? (x.metaPlan.codigoProducto ? esc(x.metaPlan.codigoProducto) + ' <span class="pill' + (x.metaPlan.coincideCatalogo ? ' ok">✓' : ' warn">≠') + '</span> ' : '') + esc(x.metaPlan.texto || x.metaPlan.transcripcion)
-              : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '')) + '</div></div></div></div>' +
+              : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable && !reg ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '')) + '</div></div></div></div>' +
           '<div class="fingrid fincab"><label>Elemento PEP</label><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>Vigencia</label><span></span></div>' +
           (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda((a.ficha && a.ficha.pep) ? esc(a.ficha.pep) : '<span class="mut small">Al aprobar el registro</span>') + celda(descripcion(a, f)) +
             (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') + celda(String(a.vigencia || AC.vig)) +
-            '<div class="row">' + (ed ? btn('act-editar', 'Actividad', { aid: a.id, pid: x.id }) : '') + (fed ? (f ? btn('fte-editar', 'Valor', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') +
-              (ed && a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') + '</div></div>').join('')
+            '<div class="row">' + (edAdd && !a.bloqueada ? btn('act-editar', 'Actividad', { aid: a.id, pid: x.id }) : '') + (fed ? (f && !f.bloqueada ? btn('fte-editar', 'Valor', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') +
+              (edAdd && !a.bloqueada && a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') + (a.bloqueada ? '<span class="pill na" title="Registrada: no se modifica">Registrada</span>' : '') + '</div></div>').join('')
             : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
           '</details>';
       };
@@ -1016,7 +1018,7 @@
         (A ? listaCausas(A.causas, 'Causa directa') + listaCausas(A.efectos, 'Efecto directo') : '<p class="small mut">Aún no se ha registrado el árbol de problemas (se carga con el XML de la MGA o en la ficha del proyecto).</p>') + '</section>';
     const TABS_AC = [['resumen', 'Resumen del proyecto'], ['financiero', 'Financiero'], ['documentos', 'Documentos']];
     if (!TABS_AC.some((t) => t[0] === AC.tab)) AC.tab = 'resumen';
-    const barraVig = '<div class="row">' + (ed ? btn('radicar', 'Radicación inicial ' + (AC.vig + 1) + ': crear las actividades de la nueva vigencia', {}, 'pri') : '') +
+    const barraVig = '<div class="row">' + (edAdd ? btn('radicar', 'Radicación inicial ' + (AC.vig + 1) + ': crear las actividades de la nueva vigencia', {}, 'pri') : '') +
         '<label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" class="actodas"' + (AC.todas ? ' checked' : '') + '> Mostrar actividades de todas las vigencias</label>' +
         '<span class="small mut">Cada actividad pertenece a una vigencia (la del valor definitivo o la ejecución). Se muestra la vigencia ' + AC.vig + ' del selector de la barra lateral.</span></div>';
     $main.innerHTML = head('Registro y actualización de proyectos', P.nombre, (P.codigoPi ? 'PI ' + esc(P.codigoPi) + ' · ' : '') + [P.bpin ? 'BPIN ' + esc(P.bpin) : '', esc(P.dependencia || ''), esc(P.estado)].filter(Boolean).join(' · '),
@@ -1027,6 +1029,7 @@
         kpi('Actividades', R.actividades, R.actividadesIncompletas ? R.actividadesIncompletas + ' con datos por completar' : 'Todas completas', R.actividadesIncompletas) +
         kpi('Definitivo ' + AC.vig, short(V.definitivo), 'Costo MGA ' + short(P.costoActividades)) + '</div>' +
       (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
+      (reg ? '<div class="msg" style="margin-top:12px"><b>Proyecto registrado.</b> Lo registrado queda bloqueado: no se modifican datos, objetivos, productos, metas ni las actividades y fuentes ya registradas. Solo se pueden adicionar actividades, fuentes o adiciones; lo nuevo se puede corregir hasta la próxima aprobación del registro.</div>' : '') +
       '<div class="tabs" role="tablist" style="margin-top:12px">' + TABS_AC.map(([k, t]) => '<button type="button" class="tab" role="tab" data-actab="' + k + '" aria-selected="' + (AC.tab === k) + '">' + esc(t) + '</button>').join('') + '</div>' +
       '<div data-panel="resumen"' + (AC.tab === 'resumen' ? '' : ' hidden') + '>' + resumen + '</div>' +
       '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig + '<p class="small mut">Una fila por actividad y fuente: si la fuente cambia, la actividad se repite. Compromisos, obligaciones y pagos están en Ejecución vs PIIP.</p>' +
