@@ -968,24 +968,15 @@
           cuadro('Costo', money(x.costoActividades), { num: true }) + cuadro('Valor definitivo ' + AC.vig, money(x.definitivo), { num: true }) + '</div>' +
         '<div class="campos" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">' + meta + '</div></div>';
     };
-    // Actividad: cada dato en su cuadro; debajo, una fila de cuadros por fondo (la actividad se repite por cada fondo)
-    const fondoCuadros = (a, f) => '<div class="campos fondo">' + cuadro('Fondo (fuente)', esc(f.nombre || ''), { ancho: true }) + cuadro('Código del fondo', esc(f.codigo || '')) +
-      cuadro('Vigencia', String(AC.vig)) + cuadro('Valor definitivo', money(f.definitivo) + (f.origen ? '<div class="small mut">' + esc(origenTxt(f.origen)) + '</div>' : ''), { num: true }) +
-      cuadro('Compromisos', money(f.compromisos), { num: true }) + cuadro('Obligaciones', money(f.obligaciones), { num: true }) + cuadro('Pagos', money(f.pagos) + (f.mes ? '<div class="small mut">Corte ' + esc(MESES[f.mes - 1]) + '</div>' : ''), { num: true }) +
-      (f.pep ? cuadro('Elemento PEP', esc(f.pep)) : '') + (fed ? '<div class="campo"><label>&nbsp;</label>' + btn('fte-editar', 'Editar fondo', { fid: f.id, aid: a.id }) + '</div>' : '') + '</div>';
-    const bloqueActividad = (x, a, modo) => {
+    // Actividad: cada dato en su cuadro; debajo, una fila de cuadros por fondo (la actividad se repite por cada fuente)
+    const bloqueActividad = (x, a) => {
       const F = a.ficha || {}, falta = (t) => a.faltantes.includes(t);
-      const totalDef = a.fuentes.reduce((t, f) => t + (f.definitivo || 0), 0);
-      if (modo === 'financiero') return '<div class="acbloque act" data-ancla><div class="row spread"><span class="lab">Actividad</span><div class="row">' + (fed ? btn('fte-nueva', '+ Fondo', { aid: a.id }) : '') + '</div></div>' +
-        '<div class="campos">' + cuadro('Actividad', esc(a.nombre), { ancho: true }) + cuadro('Vigencia', a.vigencias.join(', ')) + cuadro('Costo actividad', money(a.costo), { num: true }) +
-          cuadro('Valor definitivo ' + AC.vig, money(totalDef), { num: true }) + cuadro('Fondos', String(a.fuentes.length), { num: true, falta: !a.fuentes.length }) + '</div>' +
-        (a.fuentes.length ? a.fuentes.map((f) => fondoCuadros(a, f)).join('') : '<div class="campos fondo">' + cuadro('Fondo (fuente)', '', { ancho: true, falta: true }) + '</div>') + '</div>';
-      return '<div class="acbloque act" data-ancla><div class="row spread"><span class="lab">Actividad' + (a.enMga ? '' : ' · creada en el banco') + '</span><div class="row">' +
+            return '<div class="acbloque act" data-ancla><div class="row spread"><span class="lab">Actividad' + (a.enMga ? '' : ' · creada en el banco') + '</span><div class="row">' +
         (a.faltantes.length ? '<span class="pill warn" title="' + esc(a.faltantes.join(', ')) + '">' + a.faltantes.length + ' por completar</span>' : '<span class="pill ok">Completa</span>') +
         (ed ? btn('act-editar', 'Editar actividad', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + '</div></div>' +
         '<div class="campos">' + cuadro('Actividad', esc(a.nombre), { ancho: true }) + cuadro('Vigencia', a.vigencias.length ? a.vigencias.join(', ') : '', { falta: !a.vigencias.length }) +
           cuadro('Etapa', esc(a.etapa || '')) + cuadro('Costo actividad', money(a.costo), { num: true, falta: falta('Costo actividad') }) +
-          cuadro('Fondos (' + AC.vig + ')', a.fuentes.length ? a.fuentes.map((f) => esc(f.nombre || f.codigo)).join(' · ') : '', { ancho: true, falta: falta('Fondo (fuente)') }) +
+          cuadro('Fuentes (' + AC.vig + ')', a.fuentes.length ? a.fuentes.map((f) => esc(f.nombre || f.codigo)).join(' · ') : '', { ancho: true, falta: falta('Fuente') }) +
           cuadro('Política pública línea estratégica', esc(F.politicaPublica || ''), { falta: falta('Política pública línea estratégica') }) + cuadro('Gasto FBK/GO', esc(F.tipoGasto || ''), { falta: falta('Gasto FBK/GO') }) +
           cuadro('Gasto social', esc(F.gastoSocial || ''), { falta: falta('Gasto social') }) + cuadro('Tipo', esc(F.tipoInversion || '')) +
           cuadro('Presupuesto participativo', esc(F.presupuestoParticipativo || '')) + cuadro('Pasivo exigible vigencia expirada', esc(F.pasivoExigible || '')) +
@@ -1000,11 +991,23 @@
       o.productos.map((x) => { const vis = visibles(x), ocultas = x.actividades.length - vis.length;
         return bloqueProducto(x) + (vis.length ? vis.map((a) => bloqueActividad(x, a)).join('') : '<p class="small mut" style="margin-left:24px">' + (x.actividades.length ? 'Este producto no tiene actividades en la vigencia ' + AC.vig + '.' : 'Este producto aún no tiene actividades.') + '</p>') +
           (ocultas ? '<p class="small mut" style="margin-left:24px">' + ocultas + ' actividad(es) de otras vigencias ocultas.</p>' : ''); }).join('') + '</section>';
-    // Pestaña financiera: por producto, sus actividades con cada fondo (valor definitivo, compromisos, obligaciones y pagos del último corte)
-    const bloqueFinanciero = (x) => { const vis = visibles(x);
-      return '<section class="card"><span class="lab">Producto</span><div class="campos" style="margin-top:4px">' + cuadro('Código de producto', esc(x.codigoCatalogo || '')) + cuadro('Producto', esc(x.nombre), { ancho: true }) +
-        cuadro('Meta', numero(x.meta) + ' ' + esc(x.unidad || ''), { num: true }) + cuadro('Costo', money(x.costoActividades), { num: true }) + cuadro('Valor definitivo ' + AC.vig, money(x.definitivo), { num: true }) + '</div>' +
-        (vis.length ? vis.map((a) => bloqueActividad(x, a, 'financiero')).join('') : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') + '</section>'; };
+    // Pestaña financiera, compacta: una fila de cuadros por actividad × fuente (la actividad se repite si cambia la fuente):
+    // número del producto · descripción de la actividad · valor · fuente (por su nombre)
+    const filasFin = () => {
+      const filas = [];
+      V.objetivos.flatMap((o) => o.productos).forEach((x) => visibles(x).forEach((a) => {
+        if (!a.fuentes.length) filas.push({ x, a, f: null });
+        a.fuentes.forEach((f) => filas.push({ x, a, f }));
+      }));
+      const total = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0);
+      const celda = (v, cls) => '<div class="v' + (cls ? ' ' + cls : '') + '">' + (v == null || v === '' ? '<span class="mut">—</span>' : v) + '</div>';
+      return '<section class="card"><div class="fingrid fincab"><label>Producto</label><label>Actividad</label><label>Valor definitivo ' + AC.vig + '</label><label>Fuente</label><span></span></div>' +
+        (filas.length ? filas.map(({ x, a, f }) => '<div class="fingrid" data-ancla>' + celda(esc(x.codigoCatalogo || '—')) + celda(esc(a.nombre)) +
+          (f ? celda(money(f.definitivo), 'n') + celda(esc(f.nombre || f.codigo)) : celda('', 'n') + '<div class="v falta">Por completar</div>') +
+          '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) : '') + '</div></div>').join('')
+          : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
+        '<div class="fingrid fintot"><div></div><div class="v"><b>Total</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><span></span></div></section>';
+    };
     // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
     const A = P.arbol || null;
     const listaCausas = (L, titulo) => (L || []).filter((c) => c.t).map((c, i) => '<div class="campos" style="margin-top:8px">' + cuadro(titulo + ' ' + (i + 1), esc(c.t), { ancho: true }) +
@@ -1036,8 +1039,8 @@
       '<div data-panel="resumen"' + (AC.tab === 'resumen' ? '' : ' hidden') + '>' + resumen + '</div>' +
       '<div data-panel="cadena"' + (AC.tab === 'cadena' ? '' : ' hidden') + '>' + barraVig + V.objetivos.map(bloqueObjetivo).join('') +
         (ed ? '<div class="row">' + btn('obj-nuevo', '+ Objetivo específico (con su primer producto)', {}, 'pri') + '</div>' : '') + '</div>' +
-      '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig.replace(/<button[^]*?<\/button>/, '') + '<p class="small mut">Cada actividad se repite por fondo (fuente) con su valor definitivo de la vigencia ' + AC.vig + ' y los compromisos, obligaciones y pagos del último corte de la ejecución presupuestal.</p>' +
-        V.objetivos.flatMap((o) => o.productos).map(bloqueFinanciero).join('') + '</div>' +
+      '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig.replace(/<button[^]*?<\/button>/, '') + '<p class="small mut">Una fila por actividad y fuente: si la fuente cambia, la actividad se repite. Compromisos, obligaciones y pagos están en Ejecución vs PIIP.</p>' +
+        filasFin() + '</div>' +
       '<div data-panel="documentos"' + (AC.tab === 'documentos' ? '' : ' hidden') + '><section class="card" id="acdocs"></section></div>' +
       '<p class="help small">Las cargas de <b>presupuesto detallado</b> (FO-M1-P1-24), <b>ejecución presupuestal</b> (Z080, egresos por rubro) y el <b>XML de la MGA</b> actualizan esta estructura solas. Lo registrado aquí queda en la auditoría y reabre el visto bueno del registro.</p>';
 
@@ -1095,7 +1098,7 @@
     ];
     const camposFuente = (f) => [
       { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
-      { k: 'codigo', l: 'Código de la fuente (fondo)', v: f && f.codigo, max: 60 },
+      { k: 'codigo', l: 'Código de la fuente', v: f && f.codigo, max: 60 },
       { k: 'pep', l: 'Elemento PEP', v: f && f.pep, max: 120, ayuda: 'Con PEP + fondo, la ejecución presupuestal llena los meses sola' },
       { k: 'definitivo', l: 'Valor definitivo ' + AC.vig, v: f && f.definitivo != null ? Math.round(f.definitivo).toLocaleString('es-CO') : '', num: true },
     ];
@@ -1143,7 +1146,7 @@
             msg(document.getElementById('acmsg'), 'ok', r.actividades + ' actividad(es) creadas para la vigencia ' + hacia + '. Cambie la vigencia en la barra lateral a ' + hacia + ' para verlas y completarlas.');
             return;
           }
-          case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nuevo fondo para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fondo)', camposFuente(null),
+          case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
             (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
           case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),
             (d) => post('/api/proyectos/' + P.id + '/fuentes/' + f.id, { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }

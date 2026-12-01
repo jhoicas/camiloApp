@@ -78,7 +78,7 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     // Ficha de la tarea en SAP («Datos Plan de Desarrollo»): lo que falta se reporta
     let va = (await fo.get('/api/actualizacion/' + p.id)).json();
     let aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
-    assert.ok(aa.faltantes.includes('Gasto social') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fondo (fuente)'));
+    assert.ok(aa.faltantes.includes('Gasto social') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fuente'));
     r = await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { numeroTarea: '00000000000000043882', clasificacion: '00030', tipoGasto: 'go', politicaPublica: 'si',
       gastoSocial: 'SI', tipoInversion: 'Inversión', presupuestoParticipativo: 'N/A', pasivoExigible: 'No aplica', trazador01: 'No aplica', fechaInicio: '2026-07-28', fechaFin: '2027-12-31', estadoTarea: 'Creado' });
     assert.equal(r.statusCode, 200);
@@ -89,7 +89,7 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
     assert.equal(aa.ficha.numeroTarea, '00000000000000043882');
     assert.equal(aa.ficha.politicaPublica, 'SI');
-    assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fondo (fuente)']);
+    assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fuente']);
 
     // La misma actividad con dos fuentes = dos filas (se repite la actividad por fuente), con definitivo de la vigencia
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 1000000, vigencia: 2026 })).statusCode, 200);

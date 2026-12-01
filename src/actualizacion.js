@@ -149,7 +149,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
       enVigencia: a.vigencia ? a.vigencia === vigencia : (!vigsAct.has(a.id) || vigsAct.get(a.id).has(vigencia)),
       // Campos que faltan para tener la tarea completa en el sistema financiero (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
       faltantes: OBLIGATORIOS.filter(([col]) => col === 'costo' ? !(a.costo > 0) : !a[col]).map(([, t]) => t)
-        .concat(x.meta_key || x.meta_transcripcion ? [] : ['Meta del plan']).concat(a.fuentes ? [] : ['Fondo (fuente)']),
+        .concat(x.meta_key || x.meta_transcripcion ? [] : ['Meta del plan']).concat(a.fuentes ? [] : ['Fuente']),
       piip: a.piip_id || a.piip_vigente != null ? { id: a.piip_id, vigente: a.piip_vigente, obligado: a.piip_obligado } : null }))
       .map((a) => {
         const suma = (k) => a.fuentes.some((f) => f[k] != null) ? a.fuentes.reduce((t, f) => t + (f[k] || 0), 0) : null;
