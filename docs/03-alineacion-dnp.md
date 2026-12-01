@@ -35,6 +35,36 @@ El banco debe hablar el mismo idioma que el DNP: ciclo del proyecto, cadena de v
 
 ## 3. Brechas y backlog priorizado
 
+### P0. Ejecución presupuestal → la misma información que se rinde en PIIP (prioridad máxima)
+
+**Objetivo:** al subir la ejecución presupuestal del mes (SAP Z080, egresos por rubro o el formato del municipio), el banco se actualiza solo y deja listo, proyecto por proyecto, **exactamente lo que se registra en PIIP** ese mes. Hay que digitarlo una sola vez y conciliarlo después.
+
+**Hoy existen las dos puntas, pero no están unidas:**
+- *Entrada financiera*: Z080 / rubros / presupuesto detallado → `fuente_ejecucion` (compromisos, obligaciones y pagos por actividad × fuente). ✅
+- *Entrada PIIP*: el export «Proyecto seguimiento actividades acumulado» (`ProyectoId`, `ProductoId`, `ActividadId`, `CodigoIndicador`, `CostoVigente`, `ObligadoVigente`, `ObligadoReserva`, `MetaVigencia`, `AvanceEjecutado`) → solo alimenta un tablero aparte (`piip_catalogo`, `piip_periodos`). ✅
+- *Falta*: (a) guardar los **IDs de PIIP** en el proyecto, el producto y la actividad del banco; (b) **generar** el reporte del mes con la estructura de PIIP; (c) **conciliar** lo rendido contra lo que tiene el banco.
+
+**Propuesta:**
+1. **Llaves PIIP en el modelo.** Agregar `piip_proyecto_id` a `proyectos`, `piip_producto_id` y `piip_codigo_indicador` a `proyecto_productos` y `piip_actividad_id` a `proyecto_actividades`. Se llenan solas la primera vez que se sube el export de PIIP, emparejando por BPIN + producto (código de catálogo) + nombre de actividad. Se puede reutilizar el emparejamiento por similitud que ya existe en `src/cadena.js`. Lo que no empareje queda en una bandeja para resolverlo a mano.
+2. **Reporte PIIP del mes** (nuevo, en *Informes* y en la ficha del proyecto). Para cada proyecto, en el orden de PIIP:
+   - *Financiero por actividad × fuente*: apropiación vigente (definitivo), compromisos, obligaciones, pagos y obligado de reserva, acumulados al corte. Sale de lo que ya cargó la ejecución presupuestal.
+   - *Indicadores de producto*: meta de la vigencia, avance cuantitativo del mes y **observación cualitativa** (P3).
+   - *Regionalización* por municipio y *focalización* por política transversal (P4), cuando aplique.
+   - Exportación en Excel con **las mismas columnas del export de PIIP**, para que quien rinde copie campo por campo y para que la conciliación compare columna contra columna. Si el DNP habilita en algún momento un cargue masivo o una API para entidades territoriales, este mismo reporte sería la carga.
+3. **Validaciones antes del visto bueno del mes** (se bloquea el «listo para rendir» si fallan):
+   - pagos ≤ obligaciones ≤ compromisos ≤ apropiación vigente, por actividad × fuente;
+   - los acumulados no bajan de un mes al siguiente (si bajan, debe existir un ajuste o una reducción registrada);
+   - si un indicador de producto avanza, la actividad debe tener ejecución financiera (y viceversa: si hay obligaciones sin avance físico, se pide una justificación);
+   - la observación cualitativa es obligatoria cuando hay avance o cuando hay rezago frente a la línea base;
+   - la regionalización suma el total.
+4. **Estado de rendición por proyecto y mes:** `pendiente → listo_para_rendir` (visto bueno del viabilizador) `→ rendido` (quien rinde marca la fecha) `→ conciliado | con_diferencias`.
+5. **Conciliación automática:** cuando se sube el export de PIIP del mes, el banco compara por `ActividadId` el costo vigente y el obligado contra sus propios datos. Muestra las diferencias (en pesos y en %) y marca el proyecto como `conciliado` o `con_diferencias`. Así se detecta lo que quedó mal digitado en PIIP o lo que cambió en SAP después de rendir.
+6. **Plazo:** el decreto exige reporte mensual del mes anterior. El inicio del banco debería mostrar el semáforo de rendición del mes (cuántos proyectos están listos, rendidos o con diferencias) y avisar antes del corte.
+
+**Fórmulas** (las mismas del seguimiento PIIP/SPI, para que los porcentajes coincidan con lo que ve el DNP):
+- % avance financiero = obligaciones / apropiación vigente × 100.
+- % avance físico del proyecto = Σ (avance del indicador / meta vigente × peso), con peso del producto = costo de sus actividades / costo total del proyecto.
+
 ### P1. Ciclo y estados del proyecto (alto impacto, esfuerzo bajo)
 
 **Hoy:** `ESTADOS = ['En formulación', 'Registrado', 'Viabilizado', 'Aprobado', 'En ejecución', 'Terminado']`, guardados como texto libre en `proyectos.estado` y sin historial propio. Además, el orden "Registrado → Viabilizado" contradice al DNP, para quien el registro **es** la consecuencia de la viabilidad.
@@ -213,6 +243,7 @@ Hoy, «Formulación IA» solo enlaza a AuroraApp e importa el XML de la MGA. La 
 
 ## 6. Orden sugerido de implementación
 
+0. **P0**: llaves PIIP, reporte PIIP del mes generado desde la ejecución presupuestal, validaciones y conciliación. Es lo que más trabajo ahorra cada mes y se apoya casi por completo en datos que el banco ya tiene.
 1. **P1 + P6**: estados, fases, historial y limpieza. Es la base de todo lo demás.
 2. **P2**: trámites y lista de requisitos, que reemplaza la hoja de revisión documental.
 3. **P3**: metas por vigencia, avance físico y línea base. Con esto, el seguimiento queda completo según el decreto.
