@@ -99,6 +99,11 @@ export function vista(db, ctx, id, vigenciaPedida) {
     FROM actividad_fuentes f LEFT JOIN fuente_definitivo d ON d.fuente_id = f.id AND d.vigencia = ?
     WHERE f.proyecto_id = ? ORDER BY f.id`).all(vigencia, vigencia, p.id);
   const corte = db.prepare('SELECT compromisos, obligaciones, pagos, origen FROM fuente_ejecucion WHERE fuente_id = ? AND vigencia = ? AND mes = ?');
+  // Vigencias en que cada actividad tiene valor (definitivo o ejecución): como en SAP, cada tarea pertenece a una vigencia
+  const vigsAct = new Map();
+  db.prepare(`SELECT f.actividad_id AS a, d.vigencia AS v FROM fuente_definitivo d JOIN actividad_fuentes f ON f.id = d.fuente_id WHERE f.proyecto_id = ?
+    UNION SELECT f.actividad_id, e.vigencia FROM fuente_ejecucion e JOIN actividad_fuentes f ON f.id = e.fuente_id WHERE f.proyecto_id = ?`).all(p.id, p.id)
+    .forEach((r) => { if (!vigsAct.has(r.a)) vigsAct.set(r.a, new Set()); vigsAct.get(r.a).add(r.v); });
   const fuentesDe = (aid) => fts.filter((f) => f.actividad_id === aid).map((f) => {
     const c = f.ult_mes ? corte.get(f.id, vigencia, f.ult_mes) : null;
     return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, ccpet: f.ccpet_codigo,
@@ -139,6 +144,9 @@ export function vista(db, ctx, id, vigenciaPedida) {
     const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
       id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0,
       sap: Object.fromEntries(Object.entries(CAMPOS_SAP).map(([k, [col]]) => [k, a[col] || ''])),
+      vigencia: a.vigencia || null,
+      vigencias: a.vigencia ? [a.vigencia] : [...(vigsAct.get(a.id) || [])].sort(),
+      enVigencia: a.vigencia ? a.vigencia === vigencia : (!vigsAct.has(a.id) || vigsAct.get(a.id).has(vigencia)),
       // Campos que faltan para tener la tarea completa en SAP (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
       faltantes: OBLIGATORIOS_SAP.filter(([col]) => col === 'costo' ? !(a.costo > 0) : !a[col]).map(([, t]) => t)
         .concat(x.meta_key || x.meta_transcripcion ? [] : ['Meta del plan']).concat(a.fuentes ? [] : ['Fondo (fuente)']),
@@ -272,9 +280,11 @@ export function crearActividad(db, ctx, id, pid, body) {
   const orden = (db.prepare('SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM proyecto_actividades WHERE producto_id = ?').get(x.id) || {}).o || 0;
   let nuevo;
   tx(db, () => {
-    const r = db.prepare(`INSERT INTO proyecto_actividades (tenant_id, proyecto_id, producto_id, orden, nombre, etapa, costo, en_mga)
-      VALUES (?,?,?,?,?,?,?,0)`).run(ctx.tenant.id, p.id, x.id, orden, d.nombre, d.etapa || '', d.costo ?? null);
+    const r = db.prepare(`INSERT INTO proyecto_actividades (tenant_id, proyecto_id, producto_id, orden, nombre, etapa, costo, en_mga, vigencia)
+      VALUES (?,?,?,?,?,?,?,0,?)`).run(ctx.tenant.id, p.id, x.id, orden, d.nombre, d.etapa || '', d.costo ?? null, vigenciaValida(body.vigencia));
     nuevo = Number(r.lastInsertRowid);
+    const extra = Object.fromEntries(Object.entries(d).filter(([k]) => !['nombre', 'etapa', 'costo'].includes(k)).map(([k, v]) => [k, [null, v]]));
+    actualizar(db, 'proyecto_actividades', nuevo, extra);
     tocar(db, ctx, p);
   });
   return { proyectoId: p.id, id: nuevo, producto: x.nombre, despues: d };
@@ -350,4 +360,34 @@ export function ejecucionVsPiip(db, ctx, vigenciaPedida) {
   return { vigencia, periodoPiip: per ? per.periodo : null, proyectos,
     resumen: { proyectos: proyectos.length, cuadran: proyectos.filter((p) => p.estado === 'cuadra').length, conDiferencias: proyectos.filter((p) => p.estado === 'con_diferencias').length,
       sinPiip: proyectos.filter((p) => p.estado === 'sin_piip').length } };
+}
+
+// ---- Radicación inicial: crea las actividades de la vigencia siguiente (como las tareas nuevas en SAP) ----
+// Copia las actividades de la vigencia «desde» a la vigencia «hacia»: mismo producto, nombre, etapa, costo y datos del plan de desarrollo.
+// No copia fondos ni valores (llegan con el presupuesto de la nueva vigencia) ni el número, status y fechas de la tarea en SAP.
+export function radicacionInicial(db, ctx, id, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const desde = vigenciaValida(body.desde), hacia = vigenciaValida(body.hacia);
+  if (!desde || !hacia || hacia <= desde) throw new ErrorUsuario('Indique la vigencia de origen y una vigencia nueva posterior.');
+  if (db.prepare('SELECT 1 FROM proyecto_actividades WHERE proyecto_id = ? AND vigencia = ? LIMIT 1').get(p.id, hacia))
+    throw new ErrorUsuario('El proyecto ya tiene actividades de la vigencia ' + hacia + '.', 409);
+  const v = vista(db, ctx, p.id, desde);
+  const origen = v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades.filter((a) => a.enVigencia).map((a) => ({ a, x })));
+  if (!origen.length) throw new ErrorUsuario('No hay actividades de la vigencia ' + desde + ' para radicar en ' + hacia + '.');
+  const sinSap = ['sap_numero', 'sap_status', 'fecha_inicio', 'fecha_fin'];
+  const cols = Object.values(CAMPOS_SAP).map(([c]) => c).filter((c) => !sinSap.includes(c));
+  const creadas = [];
+  tx(db, () => {
+    for (const { a } of origen) {
+      const f = db.prepare('SELECT * FROM proyecto_actividades WHERE id = ?').get(a.id);
+      const r = db.prepare(`INSERT INTO proyecto_actividades (tenant_id, proyecto_id, producto_id, orden, nombre, etapa, costo, periodos_json, en_mga, vigencia, origen_actividad_id, ${cols.join(', ')})
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,${cols.map(() => '?').join(',')})`)
+        .run(ctx.tenant.id, p.id, f.producto_id, f.orden, f.nombre, f.etapa, f.costo, f.periodos_json, f.en_mga, hacia, f.id, ...cols.map((c) => f[c] || ''));
+      creadas.push({ id: Number(r.lastInsertRowid), nombre: f.nombre, desde: f.id });
+    }
+    // Las actividades sin vigencia propia que tenían valor en «desde» quedan fijadas en esa vigencia
+    db.prepare(`UPDATE proyecto_actividades SET vigencia = ? WHERE proyecto_id = ? AND vigencia IS NULL AND id IN (${origen.map(() => '?').join(',')})`).run(desde, p.id, ...origen.map((o) => o.a.id));
+    tocar(db, ctx, p);
+  });
+  return { proyectoId: p.id, desde, hacia, actividades: creadas.length, creadas };
 }

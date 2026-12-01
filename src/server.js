@@ -14,6 +14,7 @@ import { leerMgaXml } from './mga.js';
 import * as CT from './contratos.js';
 import * as VBO from './vobo.js';
 import * as ACT from './actualizacion.js';
+import * as DOC from './documentos.js';
 import { planAccion } from './informes.js';
 import * as MZ from './matriz.js';
 import { htmlEntidad } from './exportar.js';
@@ -296,11 +297,38 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
   // ---- Actualización de proyectos: objetivo general → objetivos específicos → productos (metas) → actividades ----
   const ED = { preHandler: requiere({ permiso: 'proyecto.editar' }) };
   app.get('/api/actualizacion', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.listar(db, req.ctx));
+  // ---- Documentos del proyecto por vigencia (carpetas del trámite: 1 Carta … 7 Anexos) ----
+  app.get('/api/proyectos/:id/documentos', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => DOC.listar(db, req.ctx, req.params.id, req.query.vigencia));
+  app.post('/api/proyectos/:id/documentos', { preHandler: requiere({ permiso: 'proyecto.editar' }) }, async (req, reply) => {
+    const f = await req.file();
+    if (!f) throw new ErrorUsuario('Adjunte un archivo.');
+    const campo = (k) => (f.fields && f.fields[k] && f.fields[k].value) || '';
+    const buf = await f.toBuffer();
+    const r = DOC.subir(db, req.ctx, req.params.id, { vigencia: campo('vigencia'), carpeta: campo('carpeta'), observacion: campo('observacion'), nombre: f.filename, buf }, uploadsDir);
+    A(req, 'documento.cargado', r.proyectoId, r);
+    reply.code(201); return r;
+  });
+  app.get('/api/documentos/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req, reply) => {
+    const d = DOC.descargar(db, req.ctx, req.params.id, uploadsDir);
+    reply.header('Content-Type', d.tipo).header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(d.nombre));
+    return reply.send(d.buf);
+  });
+  app.post('/api/documentos/:id/quitar', { preHandler: requiere({ permiso: 'proyecto.editar' }) }, async (req) => {
+    const r = DOC.quitar(db, req.ctx, req.params.id);
+    A(req, 'documento.quitado', r.proyectoId, r);
+    return r;
+  });
   app.get('/api/ejecucion-piip', { preHandler: requiere({ permiso: 'piip.ver' }) }, async (req) => ACT.ejecucionVsPiip(db, req.ctx, req.query.vigencia));
   app.get('/api/actualizacion/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.vista(db, req.ctx, req.params.id, req.query.vigencia));
   app.post('/api/actualizacion/:id/proyecto', ED, async (req) => {
     const r = ACT.editarProyecto(db, req.ctx, req.params.id, req.body || {});
     if (Object.keys(r.cambios).length) A(req, 'actualizacion.proyecto', r.proyectoId, { cambios: r.cambios });
+    return r;
+  });
+  app.post('/api/actualizacion/:id/radicacion-inicial', ED, async (req) => {
+    const r = ACT.radicacionInicial(db, req.ctx, req.params.id, req.body || {});
+    A(req, 'actualizacion.radicacion_inicial', r.proyectoId, { desde: r.desde, hacia: r.hacia, actividades: r.actividades });
     return r;
   });
   app.post('/api/actualizacion/:id/objetivo', ED, async (req) => {

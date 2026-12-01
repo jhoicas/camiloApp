@@ -342,6 +342,26 @@ CREATE TABLE IF NOT EXISTS pdt_metas (
 );
 CREATE INDEX IF NOT EXISTS pdt_producto ON pdt_metas(tenant_id, cod_producto);
 
+-- Documentos del proyecto por vigencia (POAI) en las carpetas de SAP: 1 Carta … 7 Anexos. El archivo se guarda por su SHA-256;
+-- quitar un documento lo marca como eliminado (no se borra el archivo, queda para la auditoría).
+CREATE TABLE IF NOT EXISTS proyecto_documentos (
+  id           INTEGER PRIMARY KEY,
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  proyecto_id  INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  vigencia     INTEGER NOT NULL,
+  carpeta      INTEGER NOT NULL CHECK (carpeta BETWEEN 1 AND 7),
+  nombre       TEXT NOT NULL,
+  extension    TEXT NOT NULL,
+  tamano       INTEGER NOT NULL,
+  sha256       TEXT NOT NULL,
+  observacion  TEXT NOT NULL DEFAULT '',
+  subido_por   INTEGER REFERENCES users(id),
+  subido_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  eliminado_por INTEGER REFERENCES users(id),
+  eliminado_en TEXT
+);
+CREATE INDEX IF NOT EXISTS docs_proyecto ON proyecto_documentos(tenant_id, proyecto_id, vigencia, carpeta);
+
 -- Bitácora de auditoría: SOLO INSERCIÓN (los triggers impiden modificarla)
 CREATE TABLE IF NOT EXISTS audit_log (
   id          INTEGER PRIMARY KEY,
@@ -382,7 +402,9 @@ export function openDb(file) {
     ['proyectos', 'sap_numero', "TEXT NOT NULL DEFAULT ''"], ['proyecto_productos', 'sap_numero', "TEXT NOT NULL DEFAULT ''"],
     ...['sap_numero', 'sap_clasificacion', 'sap_status', 'fecha_inicio', 'fecha_fin', 'ccpet', 'politica_publica', 'tipo_gasto', 'pasivo_exigible',
       'gasto_social', 'presupuesto_participativo', 'tipo_inversion', 'trazador_01', 'trazador_02', 'trazador_03', 'trazador_04', 'trazador_05']
-      .map((c) => ['proyecto_actividades', c, "TEXT NOT NULL DEFAULT ''"])]) {
+      .map((c) => ['proyecto_actividades', c, "TEXT NOT NULL DEFAULT ''"]),
+    // Vigencia de la actividad (como la tarea en SAP). NULL = actividad anterior a este campo: vale para las vigencias en que tenga valor
+    ['proyecto_actividades', 'vigencia', 'INTEGER'], ['proyecto_actividades', 'origen_actividad_id', 'INTEGER']]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
   }
   if (!pc.includes('codigo_catalogo')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT ''");

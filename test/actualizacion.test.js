@@ -108,6 +108,11 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     // En otra vigencia el definitivo está vacío
     const v27 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2027')).json();
     assert.equal(v27.definitivo, 0);
+    // Como en SAP, la actividad pertenece a la vigencia de su valor: en 2027 queda fuera
+    assert.deepEqual(act.vigencias, [2026]);
+    assert.equal(act.enVigencia, true);
+    const a27 = v27.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
+    assert.equal(a27.enVigencia, false);
 
     // No se puede quitar lo que tiene fuentes; sí lo que no tiene
     assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid + '/quitar')).statusCode, 409);
@@ -119,6 +124,38 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     const acciones = app.db.prepare("SELECT accion FROM audit_log WHERE accion LIKE 'actualizacion.%'").all().map((x) => x.accion);
     for (const a of ['actualizacion.proyecto', 'actualizacion.objetivo_especifico', 'actualizacion.producto_creado', 'actualizacion.producto', 'actualizacion.actividad_creada', 'actualizacion.actividad_quitada'])
       assert.ok(acciones.includes(a), 'falta ' + a);
+  } finally { await fin(); }
+});
+
+test('radicación inicial: crea las actividades de la vigencia siguiente, como las tareas nuevas en SAP', async () => {
+  const { sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    let v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    const a = v.objetivos[0].productos[0].actividades[0];
+    await fo.post('/api/actualizacion/' + p.id + '/actividades/' + a.id, { ccpet: '2320202009', sapNumero: '43882', tipoGasto: 'GO' });
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '1', nombre: 'SGP', definitivo: 100, vigencia: 2026 })).statusCode, 200);
+    const total = v.resumen.actividades;
+    let r = await fo.post('/api/actualizacion/' + p.id + '/radicacion-inicial', { desde: 2026, hacia: 2027 });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.json().actividades, total);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/radicacion-inicial', { desde: 2026, hacia: 2027 })).statusCode, 409);
+    const v27 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2027')).json();
+    const en27 = v27.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).filter((y) => y.enVigencia);
+    assert.equal(en27.length, total);
+    const copia = en27.find((y) => y.nombre === a.nombre);
+    assert.equal(copia.vigencia, 2027);
+    assert.deepEqual(copia.fuentes, []);                 // sin fondos ni valores
+    assert.equal(copia.sap.ccpet, '2320202009');         // conserva los datos del plan de desarrollo
+    assert.equal(copia.sap.sapNumero, '');               // la tarea nueva tiene su propio número en SAP
+    v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    assert.equal(v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).filter((y) => y.enVigencia).length, total);
+    // Una actividad nueva queda en la vigencia indicada
+    r = await fo.post('/api/actualizacion/' + p.id + '/productos/' + v.objetivos[0].productos[0].id + '/actividades', { nombre: 'Solo 2028', vigencia: 2028 });
+    assert.equal(r.statusCode, 201);
+    const v28 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2028')).json();
+    assert.deepEqual(v28.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).filter((y) => y.enVigencia).map((y) => y.nombre), ['Solo 2028']);
   } finally { await fin(); }
 });
 
@@ -218,5 +255,54 @@ test('comparativo con PIIP: lo rendido en PIIP frente a la ejecución presupuest
     assert.ok(E.periodoPiip && E.resumen.conDiferencias >= 1);
     const co = await sesion('concejo@demo.test');
     assert.equal((await co.get('/api/ejecucion-piip')).statusCode, 200);
+  } finally { await fin(); }
+});
+
+test('documentos del trámite por vigencia en las carpetas de SAP (1 Carta … 7 Anexos)', async () => {
+  const { app, sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo, 'Secretaría de Infraestructura');
+    let L = (await fo.get('/api/proyectos/' + p.id + '/documentos?vigencia=2027')).json();
+    assert.equal(L.carpetas.length, 7);
+    assert.equal(L.resumen.completas, 0);
+    assert.equal(L.resumen.faltan.length, 6);   // Anexos no es obligatoria
+    const pdf = Buffer.from('%PDF-1.4 carta de presentación demo');
+    const subir = (s, nombre, buf, campos) => {
+      const b = '----bpd' + Math.random().toString(16).slice(2);
+      const partes = Object.entries(campos).map(([k, v]) => `--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('');
+      return app.inject({ method: 'POST', url: '/api/proyectos/' + p.id + '/documentos', headers: { ...s.h, 'content-type': 'multipart/form-data; boundary=' + b },
+        payload: Buffer.concat([Buffer.from(partes + `--${b}\r\nContent-Disposition: form-data; name="archivo"; filename="${nombre}"\r\n\r\n`), buf, Buffer.from(`\r\n--${b}--\r\n`)]) });
+    };
+    // sesión con cabeceras para multipart a mano
+    const login = await app.inject({ method: 'POST', url: '/api/login', payload: { email: 'formulador@demo.test', password: (await import('../scripts/seed-demo.js')).DEMO_PASSWORD } });
+    const cookie = login.headers['set-cookie'].split(';')[0];
+    const yo = (await app.inject({ url: '/api/yo', headers: { cookie } })).json();
+    const s = { h: { cookie, 'x-csrf': yo.csrf } };
+    let r = await subir(s, '1 CARTA 102500-2027.pdf', pdf, { vigencia: '2027', carpeta: '1' });
+    assert.equal(r.statusCode, 201, r.body);
+    const id = r.json().id;
+    assert.equal((await subir(s, 'otra.pdf', pdf, { vigencia: '2027', carpeta: '1' })).statusCode, 409);     // mismo archivo, misma carpeta
+    assert.equal((await subir(s, 'virus.exe', Buffer.from('MZ'), { vigencia: '2027', carpeta: '7' })).statusCode, 400);
+    assert.equal((await subir(s, 'x.pdf', pdf, { vigencia: '2027', carpeta: '9' })).statusCode, 400);
+    L = (await fo.get('/api/proyectos/' + p.id + '/documentos?vigencia=2027')).json();
+    assert.equal(L.carpetas[0].documentos[0].nombre, '1 CARTA 102500-2027.pdf');
+    assert.equal(L.resumen.completas, 1);
+    assert.deepEqual(L.vigencias, [2027]);
+    // Descarga como adjunto, sin que el navegador lo interprete
+    const d = await fo.get('/api/documentos/' + id);
+    assert.equal(d.statusCode, 200);
+    assert.equal(d.headers['content-type'], 'application/pdf');
+    assert.match(d.headers['content-disposition'], /^attachment/);
+    assert.equal(d.rawPayload.toString(), pdf.toString());
+    // La secretaría de otra dependencia ve pero no sube ni quita; consulta tampoco
+    const ed = await sesion('educacion@demo.test');
+    assert.equal((await ed.get('/api/documentos/' + id)).statusCode, 200);
+    assert.equal((await ed.post('/api/documentos/' + id + '/quitar')).statusCode, 403);
+    // Quitar: deja de listarse pero queda en la auditoría
+    assert.equal((await fo.post('/api/documentos/' + id + '/quitar')).statusCode, 200);
+    assert.equal((await fo.get('/api/documentos/' + id)).statusCode, 404);
+    const acc = app.db.prepare("SELECT accion FROM audit_log WHERE accion LIKE 'documento.%' ORDER BY id").all().map((x) => x.accion);
+    assert.deepEqual(acc, ['documento.cargado', 'documento.quitado']);
   } finally { await fin(); }
 });
