@@ -30,6 +30,14 @@ Toda entidad estatal debe tener manual de contratación (Decreto 1082/2015). En 
 
 ## 3. Flujo del módulo
 
+**El contrato nace del proyecto y guarda su lógica.** Todo proceso se crea desde un proyecto registrado y queda amarrado a su cadena: proyecto → objetivo → producto (meta) → actividad → fuente (elemento PEP) → línea del PAA → contrato.
+
+- El valor del contrato no puede superar el saldo disponible de la actividad y la fuente (definitivo menos lo ya comprometido); si usa varias, se reparte por elemento PEP.
+- El objeto y las obligaciones se proponen a partir del producto y la actividad, para que lo contratado sirva a la meta.
+- Los compromisos, obligaciones y pagos del contrato alimentan la ejecución por actividad y, con ella, el avance físico del producto y el comparativo con PIIP.
+- Si el proyecto cambia (adición, traslado), el sistema avisa qué contratos quedan afectados.
+
+
 1. Necesidad: parte del proyecto registrado y del PAA; propone objeto del contrato y código del clasificador de bienes y servicios.
 2. Análisis del sector y estudio de mercado: precios de contratos similares (mismo código, tipo, categoría de municipio, año), cada cifra con el contrato de origen citado.
 3. Estudio previo y borrador de pliego sobre el Documento Tipo aplicable y el formato de la entidad.
