@@ -368,6 +368,30 @@ CREATE TABLE IF NOT EXISTS fuente_adiciones (
   creado_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+-- Versiones del registro: al aprobar el registro (visto bueno) se guarda la foto de los valores definitivos por actividad × fuente.
+-- El concepto favorable de cada modificación sale de comparar una versión con la anterior.
+CREATE TABLE IF NOT EXISTS registro_versiones (
+  id           INTEGER PRIMARY KEY,
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  proyecto_id  INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  numero       INTEGER NOT NULL,
+  vobo_id      INTEGER,
+  base         INTEGER NOT NULL DEFAULT 0,      -- 1 = foto de partida (proyectos ya aprobados antes de esta función): no genera concepto
+  aprobado_por INTEGER REFERENCES users(id),
+  creado_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS registro_valores (
+  version_id   INTEGER NOT NULL REFERENCES registro_versiones(id) ON DELETE CASCADE,
+  fuente_id    INTEGER NOT NULL,
+  vigencia     INTEGER NOT NULL,
+  definitivo   REAL NOT NULL,
+  elemento     TEXT NOT NULL DEFAULT '',
+  fuente_codigo TEXT NOT NULL DEFAULT '',
+  fuente_nombre TEXT NOT NULL DEFAULT '',
+  actividad    TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (version_id, fuente_id, vigencia)
+);
+
 -- Documentos del proyecto por vigencia (POAI) en las carpetas de SAP: 1 Carta … 7 Anexos. El archivo se guarda por su SHA-256;
 -- quitar un documento lo marca como eliminado (no se borra el archivo, queda para la auditoría).
 CREATE TABLE IF NOT EXISTS proyecto_documentos (
@@ -440,6 +464,14 @@ export function openDb(file) {
     ['proyecto_actividades', 'bloqueada', 'INTEGER NOT NULL DEFAULT 0'], ['actividad_fuentes', 'bloqueada', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
   }
+  // Foto de partida para proyectos con el registro ya aprobado: los conceptos favorables comparan contra ella
+  db.prepare(`SELECT DISTINCT v.proyecto_id AS p, v.tenant_id AS t FROM vobos v WHERE v.tipo = 'registro' AND v.decision = 'aprobado'
+    AND NOT EXISTS (SELECT 1 FROM registro_versiones r WHERE r.proyecto_id = v.proyecto_id)`).all().forEach(({ p, t }) => {
+    const r = db.prepare('INSERT INTO registro_versiones (tenant_id, proyecto_id, numero, base) VALUES (?,?,1,1)').run(t, p);
+    db.prepare(`INSERT INTO registro_valores (version_id, fuente_id, vigencia, definitivo, elemento, fuente_codigo, fuente_nombre, actividad)
+      SELECT ?, f.id, d.vigencia, d.definitivo, f.codigo_elemento, f.fuente_codigo, f.fuente_nombre, a.nombre FROM fuente_definitivo d
+      JOIN actividad_fuentes f ON f.id = d.fuente_id JOIN proyecto_actividades a ON a.id = f.actividad_id WHERE f.proyecto_id = ? AND d.definitivo IS NOT NULL`).run(Number(r.lastInsertRowid), p);
+  });
   if (!yaBloqueo) {   // proyectos con el registro ya aprobado: lo existente queda bloqueado desde esta versión
     db.exec("UPDATE proyecto_actividades SET bloqueada = 1 WHERE proyecto_id IN (SELECT proyecto_id FROM vobos WHERE tipo = 'registro' AND decision = 'aprobado')");
     db.exec("UPDATE actividad_fuentes SET bloqueada = 1 WHERE proyecto_id IN (SELECT proyecto_id FROM vobos WHERE tipo = 'registro' AND decision = 'aprobado')");

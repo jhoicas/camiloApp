@@ -405,3 +405,35 @@ test('registrado: queda bloqueado; solo se adicionan actividades y fuentes nueva
     assert.ok(f0);
   } finally { await fin(); }
 });
+
+test('concepto favorable: se genera al aprobar el registro y compara con la aprobación anterior', async () => {
+  const { sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    const v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    const [a1, a2] = v.objetivos[0].productos[0].actividades;
+    await fo.post('/api/proyectos/' + p.id + '/actividades/' + a1.id + '/fuentes', { codigo: '121000', nombre: 'SGP', definitivo: 8164800000, vigencia: 2026 });
+    await fo.post('/api/proyectos/' + p.id + '/actividades/' + a2.id + '/fuentes', { codigo: '121000', nombre: 'SGP', definitivo: 276000000, vigencia: 2026 });
+    const vi = await sesion('viabilizador@demo.test');
+    assert.equal((await vi.post('/api/proyectos/' + p.id + '/vobo', { tipo: 'registro', decision: 'aprobado' })).statusCode, 200);
+    let L = (await fo.get('/api/proyectos/' + p.id + '/conceptos')).json().conceptos;
+    assert.equal(L.length, 1);
+    assert.equal(L[0].tramite, 'REGISTRO INICIAL');
+    // Modificación: adición con la misma fuente en la actividad 2 y aprobación → concepto de ADICIÓN con esa sola fila
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a2.id + '/fuentes', { codigo: '121000', nombre: 'SGP', definitivo: 273000000, vigencia: 2026, adicion: true })).statusCode, 200);
+    assert.equal((await vi.post('/api/proyectos/' + p.id + '/vobo', { tipo: 'registro', decision: 'aprobado' })).statusCode, 200);
+    L = (await fo.get('/api/proyectos/' + p.id + '/conceptos')).json().conceptos;
+    assert.equal(L.length, 2);
+    assert.equal(L[0].tramite, 'ADICIÓN');
+    assert.equal(L[0].filas, 1);
+    assert.equal(L[0].valor, 273000000);
+    const html = (await fo.get('/api/proyectos/' + p.id + '/conceptos/' + L[0].id)).body;
+    assert.match(html, /AUTORIZACIÓN CONCEPTO FAVORABLE MODIFICACIÓN PRESUPUESTAL/);
+    assert.match(html, /\$276\.000\.000/);        // valor actual
+    assert.match(html, /\(\+\) \$273\.000\.000/);  // modificación
+    assert.match(html, /\$549\.000\.000/);        // valor definitivo
+    assert.match(html, new RegExp(v.proyecto.codigoBanco || 'PI-'));
+    assert.doesNotMatch(html, /CENTRO GESTOR/i);
+  } finally { await fin(); }
+});

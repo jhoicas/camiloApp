@@ -909,6 +909,12 @@
     const el = document.getElementById('acdocs'); if (!el) return;
     const D = await api('/api/proyectos/' + pid + '/documentos?vigencia=' + VIG);
     const kb = (n) => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' MB';
+    const CFs = (await api('/api/proyectos/' + pid + '/conceptos')).conceptos;
+    const conceptos = '<section class="card" style="margin-top:12px"><span class="lab">Conceptos favorables</span><p class="small mut" style="margin:2px 0 8px">Se generan solos cada vez que se aprueba el registro: el cuadro compara los valores con la aprobación anterior (fuente, código PI de la actividad, valor actual, modificación y valor definitivo). Es un borrador para completar radicado, destinatario y observaciones.</p>' +
+      (CFs.length ? '<div class="tw"><table><thead><tr><th>Versión</th><th>Fecha de aprobación</th><th>Trámite</th><th class="n">Valor</th><th>Filas</th><th></th></tr></thead><tbody>' +
+        CFs.map((c) => '<tr><td>' + c.numero + '</td><td>' + fecha(c.fecha) + (c.aprobo ? '<br><span class="small mut">' + esc(c.aprobo) + '</span>' : '') + '</td><td>' + esc(c.tramite) + '</td><td class="n">' + money(c.valor) + '</td><td>' + c.filas + '</td>' +
+          '<td><a class="b sm" href="/api/proyectos/' + pid + '/conceptos/' + c.id + '" target="_blank" rel="noopener">Ver concepto</a></td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="small mut">Aún no hay conceptos: se genera el primero al aprobar el registro.</p>') + '</section>';
     el.innerHTML = '<div class="row spread"><div><span class="lab">Documentos del trámite</span><h2 style="margin:2px 0 0">POAI ' + D.vigencia + '</h2></div>' +
       '<span class="pill ' + (D.resumen.faltan.length ? 'warn' : 'ok') + '">' + D.resumen.completas + ' de ' + D.resumen.obligatorias + ' carpetas obligatorias con documento</span></div>' +
       (D.vigencias.filter((v) => v !== D.vigencia).length ? '<p class="small mut">También hay documentos en: ' + D.vigencias.filter((v) => v !== D.vigencia).map((v) => 'POAI ' + v).join(', ') + ' (cambie la vigencia en la barra lateral).</p>' : '') +
@@ -920,7 +926,7 @@
       '</tbody></table></div>' +
       (editable ? '<form class="row" id="doclote" style="margin-top:10px"><b class="small">Subir varios a la vez:</b><input type="file" name="archivo" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt" style="max-width:300px"><button class="b pri sm">Subir todos</button>' +
         '<span class="small mut">La carpeta se toma del nombre del archivo (1 CARTA, 2 VERIF, 3 VIABILIDAD, 4 DOC TÉCNICO, 5 PRESUPUESTO, 6 MGA, 7 ANEXOS) y la vigencia también si el nombre la trae (102500-2027).</span></form>' : '') +
-      '<div id="acdocmsg"></div>';
+      '<div id="acdocmsg"></div>' + conceptos;
     el.querySelectorAll('form[data-carpeta]').forEach((f) => { f.onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(f); fd.append('vigencia', String(D.vigencia)); fd.append('carpeta', f.dataset.carpeta);
       try { await api('/api/proyectos/' + pid + '/documentos', { method: 'POST', form: fd }); acDocumentos(pid, editable); }

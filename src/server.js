@@ -15,6 +15,7 @@ import * as CT from './contratos.js';
 import * as VBO from './vobo.js';
 import * as ACT from './actualizacion.js';
 import * as DOC from './documentos.js';
+import * as CF from './concepto.js';
 import { planAccion } from './informes.js';
 import * as MZ from './matriz.js';
 import { htmlEntidad } from './exportar.js';
@@ -292,7 +293,12 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
   app.post('/api/proyectos/:id/vobo', { preHandler: requiere({ permiso: 'vobo.dar' }) }, async (req) => {
     const r = PR.darVobo(db, req.ctx, req.params.id, req.body);
     // Al aprobar el registro se asigna el elemento PEP a las actividades que aún no lo tienen
-    if (r.tipo === 'registro' && r.decision === 'aprobado') r.pep = ACT.asignarPep(db, req.ctx.tenant.id, req.params.id);
+    if (r.tipo === 'registro' && r.decision === 'aprobado') {
+      r.pep = ACT.asignarPep(db, req.ctx.tenant.id, req.params.id);
+      // Versión del registro aprobado: de ella sale el concepto favorable de la modificación
+      const vb = db.prepare("SELECT id FROM vobos WHERE proyecto_id = ? AND tipo = 'registro' ORDER BY id DESC LIMIT 1").get(Number(req.params.id));
+      r.version = CF.guardarVersion(db, req.ctx.tenant.id, Number(req.params.id), { voboId: vb && vb.id, userId: req.ctx.user.id });
+    }
     A(req, 'vobo.' + r.decision, req.params.id, r);
     return PR.ficha(db, req.ctx, req.params.id).vobo;
   });
@@ -333,6 +339,10 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
     A(req, 'documento.quitado', r.proyectoId, r);
     return r;
   });
+  // Conceptos favorables (uno por cada aprobación del registro) y su documento imprimible
+  app.get('/api/proyectos/:id/conceptos', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ({ conceptos: CF.listar(db, req.ctx, req.params.id) }));
+  app.get('/api/proyectos/:id/conceptos/:vid', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req, reply) =>
+    reply.header('Content-Type', 'text/html; charset=utf-8').send(CF.documento(db, req.ctx, req.params.id, req.params.vid)));
   app.get('/api/ejecucion-piip', { preHandler: requiere({ permiso: 'piip.ver' }) }, async (req) => ACT.ejecucionVsPiip(db, req.ctx, req.query.vigencia));
   app.get('/api/actualizacion/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.vista(db, req.ctx, req.params.id, req.query.vigencia));
   app.post('/api/actualizacion/:id/proyecto', ED, async (req) => {
