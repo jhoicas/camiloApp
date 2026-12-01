@@ -358,6 +358,11 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
     if (Object.keys(r.cambios).length) A(req, 'actualizacion.producto', r.proyectoId, r);
     return r;
   });
+  app.post('/api/actualizacion/:id/productos/:pid/meta-vigencia', ED, async (req) => {
+    const r = ACT.fijarMetaVigencia(db, req.ctx, req.params.id, req.params.pid, req.body || {});
+    if (r.antes !== r.despues) A(req, 'actualizacion.meta_vigencia', r.proyectoId, r);
+    return r;
+  });
   app.post('/api/actualizacion/:id/productos/:pid/quitar', ED, async (req) => {
     const r = ACT.quitarProducto(db, req.ctx, req.params.id, req.params.pid);
     A(req, 'actualizacion.producto_quitado', r.proyectoId, r);

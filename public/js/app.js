@@ -245,7 +245,7 @@
       card('piip', 'PIIP – Proyecto seguimiento actividades acumulado', 'Reporte exportado de PIIP con las columnas ProyectoId, ProductoId, ActividadId, BPIN, NombreProyecto, Vigencia, Periodo, CostoVigente y ObligadoVigente. Se guarda un registro por mes. Acepta Excel o CSV (si el BPIN quedó dañado por Excel, se recupera).', puede('piip.importar'), '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" name="crearFichas" checked> Crear o completar las fichas de los proyectos (productos y actividades)</label>') +
       card('pdt', 'Plan de Desarrollo Territorial (PDT)', 'Base general del PDT: metas de producto con su código, producto MGA, indicador, línea base y <b>meta cuatrienal</b> (texto literal). Al guardar, cada producto de los proyectos se homologa con su meta y la transcripción toma ese texto.', puede('pdm.importar')) +
       card('ejecucion', 'Ejecución presupuestal', 'Se aceptan dos formatos, con valores acumulados al corte: <b>(1) por producto</b> — BPIN, código de producto MGA, fuentes, presupuesto definitivo, compromisos, obligaciones, pagos y, si lo trae, el cruce con SPI (formato del municipio); llena solo cada producto del banco por BPIN + código. <b>(2) por elemento PEP</b> — fondo, elemento PEP, definitivo, RPC/compromisos, obligaciones y pagos (Z080, gobernación); llena las actividades × fuente vinculadas a ese PEP y fondo.', puede('ejecucion.importar'), extraEj) +
-      card('presupuesto', 'Presupuesto detallado del proyecto (actividad × fuente)', 'Formato «Presupuesto detallado del proyecto de inversión» (FO-M1-P1-24): una fila por actividad y <b>fuente de financiación</b> —la actividad se repite cuando cambia la fuente—, con unidad, cantidad y valor apropiado. El proyecto se identifica por el <b>BPIN</b> del encabezado y las actividades por su nombre en la ficha (MGA). Carga el <b>valor definitivo</b> de cada registro actividad × fuente en el mes de corte; compromisos, obligaciones y pagos no se tocan.', puede('ejecucion.importar'), extraEj);
+      card('presupuesto', 'Presupuesto detallado del proyecto (actividad × fuente)', 'Formato «Presupuesto detallado del proyecto de inversión» (FO-M1-P1-24): una fila por actividad y <b>fuente de financiación</b> —la actividad se repite cuando cambia la fuente—, con cuenta CCPET, unidad, cantidad y valor apropiado. El proyecto se identifica por el <b>BPIN</b> del encabezado y las actividades por su nombre en la ficha (MGA). Carga el <b>valor definitivo</b> de cada registro actividad × fuente en el mes de corte; compromisos, obligaciones y pagos no se tocan.', puede('ejecucion.importar'), extraEj);
     const fc = document.getElementById('fcambios');
     if (fc) fc.onsubmit = async (e) => {
       e.preventDefault();
@@ -764,7 +764,7 @@
       h += '<p class="small mut" style="margin:0">Un registro de la actividad por cada fuente (se repite la actividad cuando cambia la fuente; sirve para regionalizar).</p><div class="tw"><table><thead><tr><th>Elemento del banco · actividad · fuente</th><th class="n">Definitivo (proyecto)</th><th>Seguimiento: último corte ' + CAD.vig + '</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th class="n">% oblig.</th><th></th></tr></thead><tbody>' +
         a.fuentes.map((f) => {
           const u = ultimoMes(f.meses[CAD.vig]);
-          return '<tr><td>' + (f.elemento ? '<code>' + esc(f.elemento) + '</code><br>' : '') + '<span class="small mut">' + esc(a.nombre.slice(0, 60)) + (a.nombre.length > 60 ? '…' : '') + '</span><br><b>' + esc([f.codigo, f.nombre].filter(Boolean).join(' · ')) + '</b>' + (f.cantidad != null ? '<br><span class="small mut">' + esc(f.cantidad) + ' ' + esc(f.unidad || '') + '</span>' : '') + (f.pep ? '<br><span class="small mut">Elemento PEP ' + esc(f.pep) + '</span>' : '') + '</td>' +
+          return '<tr><td>' + (f.elemento ? '<code>' + esc(f.elemento) + '</code><br>' : '') + '<span class="small mut">' + esc(a.nombre.slice(0, 60)) + (a.nombre.length > 60 ? '…' : '') + '</span><br><b>' + esc([f.codigo, f.nombre].filter(Boolean).join(' · ')) + '</b>' + (f.ccpet ? '<br><span class="small mut">CCPET ' + esc(f.ccpet.codigo) + ' · ' + esc(f.ccpet.nombre.slice(0, 50)) + (f.cantidad != null ? ' · ' + esc(f.cantidad) + ' ' + esc(f.unidad || '') : '') + '</span>' : (f.cantidad != null ? '<br><span class="small mut">' + esc(f.cantidad) + ' ' + esc(f.unidad || '') + '</span>' : '')) + (f.pep ? '<br><span class="small mut">Elemento PEP ' + esc(f.pep) + '</span>' : '') + '</td>' +
             '<td class="n">' + (f.definitivo != null ? money(f.definitivo) : '<span class="mut">—</span>') + '</td>' +
             '<td class="small">' + (u ? esc(MESES[u.mes - 1]) + ' ' + pillOrigen(u.origen) : '<span class="mut">sin seguimiento</span>') + '</td>' +
             '<td class="n">' + (u && u.compromisos != null ? money(u.compromisos) : '—') + '</td><td class="n">' + (u && u.obligaciones != null ? money(u.obligaciones) : '—') + '</td><td class="n">' + (u && u.pagos != null ? money(u.pagos) : '—') + '</td>' +
@@ -977,6 +977,7 @@
         '<div class="campos">' + cuadro('Actividad', esc(a.nombre), { ancho: true }) + cuadro('Vigencia', a.vigencias.length ? a.vigencias.join(', ') : '', { falta: !a.vigencias.length }) +
           cuadro('Etapa', esc(a.etapa || '')) + cuadro('Costo actividad', money(a.costo), { num: true, falta: falta('Costo actividad') }) +
           cuadro('Fuentes (' + AC.vig + ')', a.fuentes.length ? a.fuentes.map((f) => esc(f.nombre || f.codigo)).join(' · ') : '', { ancho: true, falta: falta('Fuente') }) +
+          cuadro('Tipo de gasto CCPET', esc(F.ccpet || ''), { falta: falta('Tipo de gasto CCPET') }) +
           cuadro('Política pública línea estratégica', esc(F.politicaPublica || ''), { falta: falta('Política pública línea estratégica') }) + cuadro('Gasto FBK/GO', esc(F.tipoGasto || ''), { falta: falta('Gasto FBK/GO') }) +
           cuadro('Gasto social', esc(F.gastoSocial || ''), { falta: falta('Gasto social') }) + cuadro('Tipo', esc(F.tipoInversion || '')) +
           cuadro('Presupuesto participativo', esc(F.presupuestoParticipativo || '')) + cuadro('Pasivo exigible vigencia expirada', esc(F.pasivoExigible || '')) +
@@ -998,31 +999,40 @@
       // Descripción de la actividad con la fuente dentro y, debajo, si es gasto social y si es formación bruta de capital u operativo
       const GASTO = { FBK: 'Formación bruta de capital', GO: 'Gasto operativo' };
       const descripcion = (a, f) => { const F = a.ficha || {};
-        const etiquetas = [F.gastoSocial ? (/^(si|sí)$/i.test(F.gastoSocial) ? '<span class="pill ok">Gasto social</span>' : /^no$/i.test(F.gastoSocial) ? '<span class="pill na">No es gasto social</span>' : '<span class="pill">Gasto social: ' + esc(F.gastoSocial) + '</span>') : '<span class="pill warn">Gasto social por completar</span>',
+        const etiquetas = [F.ccpet ? '<span class="pill">CCPET ' + esc(F.ccpet) + '</span>' : '<span class="pill warn">CCPET por completar</span>', F.gastoSocial ? (/^(si|sí)$/i.test(F.gastoSocial) ? '<span class="pill ok">Gasto social</span>' : /^no$/i.test(F.gastoSocial) ? '<span class="pill na">No es gasto social</span>' : '<span class="pill">Gasto social: ' + esc(F.gastoSocial) + '</span>') : '<span class="pill warn">Gasto social por completar</span>',
           F.tipoGasto ? '<span class="pill">' + esc(GASTO[F.tipoGasto] || F.tipoGasto) + '</span>' : '<span class="pill warn">FBK/GO por completar</span>'];
-        return esc(a.nombre) + (f ? '<div class="small mut" style="margin-top:2px">Fuente: ' + esc(f.nombre || f.codigo) + '</div>' : '') + '<div style="margin-top:4px">' + etiquetas.join(' ') + '</div>'; };
+        return esc(a.nombre) + (f ? '<div class="small mut" style="margin-top:2px">' + (f.adicion ? '<span class="pill warn">Adición</span> ' : '') + 'Fuente: ' + esc(f.nombre || f.codigo) + '</div>' +
+          (f.adicion && f.observacion ? '<div class="small" style="margin-top:2px">Explicación: ' + esc(f.observacion) + '</div>' : '') : '') + '<div style="margin-top:4px">' + etiquetas.join(' ') + '</div>'; };
       let total = 0;
       const producto = (x) => {
         const filas = [];
         visibles(x).forEach((a) => { if (!a.fuentes.length) filas.push({ a, f: null }); a.fuentes.forEach((f) => filas.push({ a, f })); });
         const sub = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0); total += sub;
-        return '<div class="finprod"><div class="campos"><div class="campo"><label>Número del producto</label><div class="v' + (x.codigoCatalogo ? '' : ' falta') + '"><b>' + esc(x.codigoCatalogo || 'Por completar') + '</b></div></div>' +
-            '<div class="campo ancho" style="grid-column:span 3"><label>Producto</label><div class="v"><b>' + esc(x.nombre) + '</b></div></div></div>' +
-          '<div class="fingrid fincab"><label>Actividad y fuente</label><label>Vigencia</label><label>Valor definitivo</label><label>Número de la fuente</label><span></span></div>' +
-          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(descripcion(a, f)) + celda(String(a.vigencia || AC.vig)) +
-            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') +
-            '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) : '') + '</div></div>').join('')
+        // Desplegable: en el encabezado, número, producto, meta total, meta de la vigencia (cuadro editable) y subtotal
+        const metaVig = ed ? '<input type="text" inputmode="decimal" class="metavig" data-pid="' + x.id + '" value="' + (x.metaVigencia == null ? '' : numero(x.metaVigencia)) + '" placeholder="Por definir" aria-label="Meta ' + AC.vig + '">'
+          : (x.metaVigencia == null ? '<span class="mut">Por definir</span>' : numero(x.metaVigencia));
+        return '<details class="finprod" data-ancla><summary><div class="finsum">' +
+            '<div class="campo"><label>Número del producto</label><div class="v' + (x.codigoCatalogo ? '' : ' falta') + '"><b>' + esc(x.codigoCatalogo || 'Por completar') + '</b></div></div>' +
+            '<div class="campo"><label>Producto</label><div class="v"><b>' + esc(x.nombre) + '</b></div></div>' +
+            '<div class="campo"><label>Meta total</label><div class="v n">' + (x.meta == null ? '—' : numero(x.meta)) + ' ' + esc(x.unidad || '') + '</div></div>' +
+            '<div class="campo"><label>Meta a alcanzar en ' + AC.vig + '</label><div class="v n' + (x.metaVigencia == null ? ' falta' : '') + '">' + metaVig + '</div></div>' +
+            '<div class="campo"><label>Subtotal ' + AC.vig + '</label><div class="v n"><b>' + money(sub) + '</b></div></div></div>' +
+            '<span class="small mut">' + filas.length + ' actividad(es) · clic para desplegar</span></summary>' +
+          '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>CCPET</label><label>Vigencia</label><span></span></div>' +
+          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(descripcion(a, f)) +
+            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) + celda(esc(f.ccpet || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>' + celda('')) + celda(String(a.vigencia || AC.vig)) +
+            '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') + '</div></div>').join('')
             : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
-          '<div class="fingrid fintot"><div class="v"><b>Subtotal del producto</b></div><div></div><div class="v n"><b>' + money(sub) + '</b></div><div></div><span></span></div></div>';
+          (ed ? '<div class="row" style="margin-top:8px">' + btn('act-nueva', '+ Actividad', { pid: x.id }) + '</div>' : '') + '</details>';
       };
       // Estructura del marco lógico: proyecto → objetivo general → cada objetivo específico → sus productos (con número) → actividades.
       // Si un objetivo específico no está registrado, igual se conserva el nivel en la estructura.
-      const objetivos = V.objetivos.map((o) => '<div class="finobj"><div class="campos"><div class="campo" style="grid-column:1/-1"><label>Objetivo específico ' + o.n + '</label><div class="v' + (o.texto ? '' : ' falta') + '">' +
-          (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></div>' + o.productos.map(producto).join('') + '</div>').join('');
+      const objetivos = V.objetivos.map((o) => '<details class="finobj" open><summary><div class="campo"><label>Objetivo específico ' + o.n + ' · ' + o.productos.length + ' producto(s)</label><div class="v' + (o.texto ? '' : ' falta') + '">' +
+          (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></summary>' + o.productos.map(producto).join('') + '</details>').join('');
       return '<section class="card"><div class="campos"><div class="campo"><label>Vigencia</label><select class="acvig" style="font-weight:700">' + V.vigencias.map((v) => '<option' + (v === AC.vig ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
           '<div class="campo" style="grid-column:2/-1"><label>Nombre del proyecto</label><div class="v"><b>' + esc(P.nombre) + '</b></div></div>' +
           '<div class="campo" style="grid-column:1/-1"><label>Objetivo general</label><div class="v' + (P.objetivo ? '' : ' falta') + '">' + (P.objetivo ? esc(P.objetivo) : 'Por completar') + '</div></div></div>' +
-        objetivos + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div></div><div class="v n"><b>' + money(total) + '</b></div><div></div><span></span></div></section>';
+        objetivos + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><div></div><span></span></div></section>';
     };
     // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
     const A = P.arbol || null;
@@ -1064,6 +1074,15 @@
       '<p class="help small">Las cargas de <b>presupuesto detallado</b> (FO-M1-P1-24), <b>ejecución presupuestal</b> (Z080, egresos por rubro) y el <b>XML de la MGA</b> actualizan esta estructura solas. Lo registrado aquí queda en la auditoría y reabre el visto bueno del registro.</p>';
 
     $main.querySelectorAll('.acvig').forEach((c) => { c.onchange = () => cambiarVigencia(Number(c.value)); });
+    $main.querySelectorAll('.metavig').forEach((inp) => {
+      inp.onclick = (e) => e.preventDefault();   // escribir en el cuadro no despliega/cierra el producto
+      inp.onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } } };
+      inp.onchange = async () => {
+        try { await api('/api/actualizacion/' + P.id + '/productos/' + inp.dataset.pid + '/meta-vigencia', { method: 'POST', body: { vigencia: AC.vig, meta: cantIn(inp.value) } });
+          inp.closest('.v').classList.toggle('falta', !inp.value.trim()); msg(document.getElementById('acmsg'), 'ok', 'Meta ' + AC.vig + ' guardada.'); }
+        catch (er) { msg(document.getElementById('acmsg'), 'bad', er.message); }
+      };
+    });
     $main.querySelectorAll('.actodas').forEach((c) => { c.onchange = (e) => { AC.todas = e.target.checked; const y = window.scrollY; acDetalle().then(() => window.scrollTo(0, y)); }; });
     $main.querySelectorAll('[data-actab]').forEach((t) => { t.onclick = () => { AC.tab = t.dataset.actab;
       $main.querySelectorAll('[data-actab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
@@ -1105,6 +1124,7 @@
     ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
     // Campos de la ficha de la actividad («Datos Plan de Desarrollo» y datos básicos de la tarea)
     const camposTarea = (S) => [
+      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, ayuda: 'Ej.: 2320202009' },
       { k: 'politicaPublica', l: 'Política pública línea estratégica', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: S.politicaPublica },
       { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
       { k: 'gastoSocial', l: 'Gasto social', v: S.gastoSocial, max: 60 },
@@ -1120,6 +1140,7 @@
       { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
       { k: 'codigo', l: 'Código de la fuente', v: f && f.codigo, max: 60 },
       { k: 'pep', l: 'Elemento PEP', v: f && f.pep, max: 120, ayuda: 'Con PEP + fondo, la ejecución presupuestal llena los meses sola' },
+      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: f && f.ccpet, max: 40, ayuda: 'Ej.: 2.3.2.02.02.009' },
       { k: 'definitivo', l: 'Valor definitivo ' + AC.vig, v: f && f.definitivo != null ? Math.round(f.definitivo).toLocaleString('es-CO') : '', num: true },
     ];
 
@@ -1168,6 +1189,9 @@
           }
           case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
             (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
+          case 'fte-adicion': { const a = actDe(ds.aid); return formulario(fila, 'Adición para «' + a.nombre.slice(0, 80) + '»: más dinero para la misma actividad (de otra fuente o de la misma)',
+            camposFuente(null).concat([{ k: 'observacion', l: 'Explicación de la adición', tipo: 'area', max: 500, ayuda: 'Puede completarse después' }]),
+            (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig, adicion: true })); }
           case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),
             (d) => post('/api/proyectos/' + P.id + '/fuentes/' + f.id, { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
         }

@@ -194,7 +194,7 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 .campos.fondo{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:8px}
 @media (max-width:640px){.campo.ancho{grid-column:span 1}.acbloque.act{margin-left:8px}}
 /* Pestaña financiera compacta: producto · actividad · valor · fuente */
-.fingrid{display:grid;grid-template-columns:minmax(0,3fr) 90px 160px 150px 170px;gap:8px;align-items:start;margin-top:6px}
+.fingrid{display:grid;grid-template-columns:minmax(240px,1fr) 135px 105px 125px 60px 100px;gap:8px;align-items:start;margin-top:6px}
 .fingrid .v{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--surface);font-size:13.5px;min-height:34px;overflow-wrap:anywhere}
 .fingrid .v.n{text-align:right;font-variant-numeric:tabular-nums}
 .fingrid .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}
@@ -206,3 +206,16 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 .finobj{border-left:3px solid var(--brand);padding-left:12px;margin-top:16px}
 .finobj .finprod{margin-left:12px}
 .campo .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}
+/* Desplegables del marco lógico (objetivo específico → producto) */
+details.finobj > summary, details.finprod > summary{cursor:pointer;list-style:none}
+details.finobj > summary::-webkit-details-marker, details.finprod > summary::-webkit-details-marker{display:none}
+details.finobj > summary .campo label::before, details.finprod > summary .campo:first-child label::before{content:'▸ ';color:var(--brand)}
+details[open].finobj > summary .campo label::before, details[open].finprod > summary .campo:first-child label::before{content:'▾ '}
+.finsum{display:grid;grid-template-columns:150px minmax(0,2fr) 150px 170px 170px;gap:10px;align-items:end}
+.finsum .campo .v{min-height:36px}
+.metavig{width:100%;border:0;background:transparent;text-align:right;font:inherit;padding:0}
+@media (max-width:760px){.finsum{grid-template-columns:1fr 1fr}}
+.campo label{display:block}
+.metavig,.metavig:focus{width:100%;border:0 !important;box-shadow:none !important;background:transparent !important;text-align:right;font:inherit;padding:0 !important;min-height:0;outline:none}
+.fingrid > .row{flex-direction:column;align-items:stretch;gap:4px}
+.fingrid > .row .b{width:100%}

@@ -243,6 +243,8 @@ export function guardarFuente(db, ctx, p, actividadId, body, fuenteId) {
   const a = actividad(db, ctx.tenant.id, p.id, actividadId);
   tocar(db, ctx.tenant.id, p.id, ctx.user.id);
   const d = { fuente_codigo: txt(body.codigo, 60), fuente_nombre: txt(body.nombre, 200), pep: txt(body.pep, 120) };
+  const ccpet = 'ccpet' in body ? txt(body.ccpet, 40) : null;   // tipo de gasto CCPET del registro actividad × fuente
+  if (ccpet && !/^[\d.]+$/.test(ccpet)) throw new ErrorUsuario('El tipo de gasto CCPET solo lleva números y puntos (p. ej. 2.3.2.02.02.009).');
   let defin;   // valor definitivo actualizado del proyecto para este registro (opcional)
   if ('definitivo' in body && body.definitivo !== '' && body.definitivo != null) {
     defin = typeof body.definitivo === 'number' ? body.definitivo : CORE.num(String(body.definitivo).replace(/\./g, '').replace(',', '.'));
@@ -251,25 +253,31 @@ export function guardarFuente(db, ctx, p, actividadId, body, fuenteId) {
   if (!d.fuente_codigo && !d.fuente_nombre) throw new ErrorUsuario('Indica la fuente de financiación (código o nombre).');
   const vig = Number(body.vigencia) || new Date().getFullYear();   // vigencia del valor definitivo
   if (vig < 2000 || vig > 2100) throw new ErrorUsuario('Vigencia inválida.');
-  const dup = db.prepare('SELECT id FROM actividad_fuentes WHERE tenant_id = ? AND actividad_id = ? AND fuente_codigo = ? AND fuente_nombre = ? AND pep = ? AND id <> ?')
+  // Una adición (más dinero para la misma actividad) puede repetir la fuente; la explicación se registra aparte
+  const adicion = !fuenteId && (body.adicion === true || body.adicion === 'true' || body.adicion === 1);
+  const observacion = txt(body.observacion, 500);
+  const dup = adicion ? null : db.prepare("SELECT id FROM actividad_fuentes WHERE tenant_id = ? AND actividad_id = ? AND fuente_codigo = ? AND fuente_nombre = ? AND pep = ? AND id <> ? AND tipo <> 'adicion'")
     .get(ctx.tenant.id, a.id, d.fuente_codigo, d.fuente_nombre, d.pep, Number(fuenteId) || 0);
-  if (dup) throw new ErrorUsuario('Esa fuente ya está registrada en la actividad.', 409);
+  if (dup) throw new ErrorUsuario('Esa fuente ya está registrada en la actividad. Si es más dinero de la misma fuente, regístrelo como adición.', 409);
   if (fuenteId) {
     const f = fuente(db, ctx.tenant.id, p.id, fuenteId);
     if (f.actividad_id !== a.id) throw new ErrorUsuario('Fuente no encontrada.', 404);
     db.prepare('UPDATE actividad_fuentes SET fuente_codigo = ?, fuente_nombre = ?, pep = ? WHERE id = ?').run(d.fuente_codigo, d.fuente_nombre, d.pep, f.id);
+    if ('observacion' in body) db.prepare('UPDATE actividad_fuentes SET observacion = ? WHERE id = ?').run(observacion, f.id);
+    if (ccpet !== null) db.prepare('UPDATE actividad_fuentes SET ccpet_codigo = ? WHERE id = ?').run(ccpet, f.id);
     const previo = definitivoDe(db, f.id, vig);
     if (defin !== undefined && defin !== previo) fijarDefinitivo(db, ctx.tenant.id, f.id, vig, defin, 'manual');
     return { id: f.id, actividad: a.nombre, vigencia: vig, antes: { codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, definitivo: previo }, despues: { ...d, definitivo: defin } };
   }
-  const r = db.prepare('INSERT INTO actividad_fuentes (tenant_id, proyecto_id, actividad_id, fuente_codigo, fuente_nombre, pep, creado_por) VALUES (?,?,?,?,?,?,?)')
-    .run(ctx.tenant.id, p.id, a.id, d.fuente_codigo, d.fuente_nombre, d.pep, ctx.user.id);
+  const r = db.prepare('INSERT INTO actividad_fuentes (tenant_id, proyecto_id, actividad_id, fuente_codigo, fuente_nombre, pep, creado_por, tipo, observacion) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(ctx.tenant.id, p.id, a.id, d.fuente_codigo, d.fuente_nombre, d.pep, ctx.user.id, adicion ? 'adicion' : 'inicial', observacion);
   const id = Number(r.lastInsertRowid);
+  if (ccpet) db.prepare('UPDATE actividad_fuentes SET ccpet_codigo = ? WHERE id = ?').run(ccpet, id);
   if (defin != null) fijarDefinitivo(db, ctx.tenant.id, id, vig, defin, 'manual');
   asignarCodigosElemento(db, ctx.tenant.id, p.id);
   // Si ya hay un corte sistema financiero importado con ese PEP + fondo, se llena de una vez
   const llenados = d.pep ? aplicarSapAFuente(db, ctx.tenant.id, id) : 0;
-  return { id, actividad: a.nombre, despues: d, llenados };
+  return { id, actividad: a.nombre, despues: { ...d, adicion, observacion }, llenados };
 }
 
 export function quitarFuente(db, ctx, p, fuenteId) {

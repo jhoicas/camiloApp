@@ -71,6 +71,9 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     r = await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid, { meta: 15 });
     assert.deepEqual(r.json().cambios.meta, [12, 15]);
     assert.equal((await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid, { meta: -1 })).statusCode, 400);
+    // Meta de la vigencia: lo que se debe alcanzar ese año
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid + '/meta-vigencia', { vigencia: 2026, meta: '4' })).statusCode, 200);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid + '/meta-vigencia', { vigencia: 2026, meta: 'mucho' })).statusCode, 400);
     r = await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid + '/actividades', { nombre: 'Adquirir dotación', etapa: 'Inversión', costo: '1.500.000' });
     assert.equal(r.statusCode, 201);
     const aid = r.json().id;
@@ -78,36 +81,44 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     // Ficha de la tarea en SAP («Datos Plan de Desarrollo»): lo que falta se reporta
     let va = (await fo.get('/api/actualizacion/' + p.id)).json();
     let aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
-    assert.ok(aa.faltantes.includes('Gasto social') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fuente'));
-    r = await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { numeroTarea: '00000000000000043882', clasificacion: '00030', tipoGasto: 'go', politicaPublica: 'si',
+    assert.ok(aa.faltantes.includes('Tipo de gasto CCPET') && aa.faltantes.includes('Gasto social') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fuente'));
+    r = await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { numeroTarea: '00000000000000043882', clasificacion: '00030', ccpet: '2320202009', tipoGasto: 'go', politicaPublica: 'si',
       gastoSocial: 'SI', tipoInversion: 'Inversión', presupuestoParticipativo: 'N/A', pasivoExigible: 'No aplica', trazador01: 'No aplica', fechaInicio: '2026-07-28', fechaFin: '2027-12-31', estadoTarea: 'Creado' });
     assert.equal(r.statusCode, 200);
     assert.deepEqual(r.json().cambios.tipo_gasto, ['', 'GO']);
-    for (const malo of [{ tipoGasto: 'XX' }, { politicaPublica: 'tal vez' }, { fechaInicio: '28/07/2026' }, { fechaInicio: '2028-01-01', fechaFin: '2027-01-01' }])
+    for (const malo of [{ tipoGasto: 'XX' }, { ccpet: 'abc' }, { politicaPublica: 'tal vez' }, { fechaInicio: '28/07/2026' }, { fechaInicio: '2028-01-01', fechaFin: '2027-01-01' }])
       assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, malo)).statusCode, 400, JSON.stringify(malo));
     va = (await fo.get('/api/actualizacion/' + p.id)).json();
     aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
     assert.equal(aa.ficha.numeroTarea, '00000000000000043882');
+    assert.equal(aa.ficha.ccpet, '2320202009');
     assert.equal(aa.ficha.politicaPublica, 'SI');
     assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fuente']);
 
     // La misma actividad con dos fuentes = dos filas (se repite la actividad por fuente), con definitivo de la vigencia
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 1000000, vigencia: 2026 })).statusCode, 200);
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.4', nombre: 'Recursos propios', definitivo: 500000, vigencia: 2026 })).statusCode, 200);
+    // Misma fuente otra vez: se rechaza como fuente, pero se acepta como adición (más dinero), con su explicación
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 1, vigencia: 2026 })).statusCode, 409);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 250000, vigencia: 2026, adicion: true, observacion: 'Adición por mayor cobertura' })).statusCode, 200);
     const v2 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
     const obj = v2.objetivos.find((o) => o.texto === 'Objetivo específico ajustado');
     const nuevo = obj.productos.find((x) => x.id === pid);
     assert.equal(nuevo.meta, 15);
+    assert.equal(nuevo.metaVigencia, 4);
     assert.equal(nuevo.enMga, false);
     const act = nuevo.actividades.find((a) => a.id === aid);
-    assert.equal(act.fuentes.length, 2);
-    assert.deepEqual(act.fuentes.map((f) => f.definitivo).sort((a, b) => a - b), [500000, 1000000]);
+    assert.equal(act.fuentes.length, 3);
+    assert.deepEqual(act.fuentes.map((f) => f.definitivo).sort((a, b) => a - b), [250000, 500000, 1000000]);
+    const ad = act.fuentes.find((f) => f.adicion);
+    assert.equal(ad.observacion, 'Adición por mayor cobertura');
     assert.equal(act.fuentes[0].origen, 'manual');
-    assert.equal(nuevo.definitivo, 1500000);
+    assert.equal(nuevo.definitivo, 1750000);
     assert.equal(v2.proyecto.objetivo, 'Mejorar la calidad educativa');
     // En otra vigencia el definitivo está vacío
     const v27 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2027')).json();
     assert.equal(v27.definitivo, 0);
+    assert.equal(v27.objetivos.flatMap((o) => o.productos).find((y) => y.id === pid).metaVigencia, null);
     // Como en SAP, la actividad pertenece a la vigencia de su valor: en 2027 queda fuera
     assert.deepEqual(act.vigencias, [2026]);
     assert.equal(act.enVigencia, true);

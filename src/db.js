@@ -342,6 +342,17 @@ CREATE TABLE IF NOT EXISTS pdt_metas (
 );
 CREATE INDEX IF NOT EXISTS pdt_producto ON pdt_metas(tenant_id, cod_producto);
 
+-- Meta del producto por vigencia: lo que se debe alcanzar en cada vigencia (la meta total del producto sigue en proyecto_productos.meta)
+CREATE TABLE IF NOT EXISTS producto_metas (
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  producto_id  INTEGER NOT NULL REFERENCES proyecto_productos(id) ON DELETE CASCADE,
+  vigencia     INTEGER NOT NULL,
+  meta         REAL NOT NULL,
+  actualizado_por INTEGER REFERENCES users(id),
+  actualizado_en  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (producto_id, vigencia)
+);
+
 -- Documentos del proyecto por vigencia (POAI) en las carpetas de SAP: 1 Carta … 7 Anexos. El archivo se guarda por su SHA-256;
 -- quitar un documento lo marca como eliminado (no se borra el archivo, queda para la auditoría).
 CREATE TABLE IF NOT EXISTS proyecto_documentos (
@@ -404,7 +415,9 @@ export function openDb(file) {
       'gasto_social', 'presupuesto_participativo', 'tipo_inversion', 'trazador_01', 'trazador_02', 'trazador_03', 'trazador_04', 'trazador_05']
       .map((c) => ['proyecto_actividades', c, "TEXT NOT NULL DEFAULT ''"]),
     // Vigencia de la actividad (como la tarea en SAP). NULL = actividad anterior a este campo: vale para las vigencias en que tenga valor
-    ['proyecto_actividades', 'vigencia', 'INTEGER'], ['proyecto_actividades', 'origen_actividad_id', 'INTEGER']]) {
+    ['proyecto_actividades', 'vigencia', 'INTEGER'], ['proyecto_actividades', 'origen_actividad_id', 'INTEGER'],
+    // Adición: más dinero para una misma actividad (de otra fuente o de la misma), con su explicación
+    ['actividad_fuentes', 'tipo', "TEXT NOT NULL DEFAULT 'inicial'"], ['actividad_fuentes', 'observacion', "TEXT NOT NULL DEFAULT ''"]]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
   }
   if (!pc.includes('codigo_catalogo')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT ''");

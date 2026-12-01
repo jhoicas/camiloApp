@@ -23,13 +23,13 @@ const ETAPAS = ['Preinversión', 'Inversión', 'Operación'];
 export const CAMPOS_TAREA = {
   numeroTarea: ['sap_numero', 20], clasificacion: ['sap_clasificacion', 10], estadoTarea: ['sap_status', 40],
   fechaInicio: ['fecha_inicio', 10], fechaFin: ['fecha_fin', 10],
-  politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
+  ccpet: ['ccpet', 40], politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
   pasivoExigible: ['pasivo_exigible', 60], gastoSocial: ['gasto_social', 60], presupuestoParticipativo: ['presupuesto_participativo', 60],
   tipoInversion: ['tipo_inversion', 60], trazador01: ['trazador_01', 120], trazador02: ['trazador_02', 120], trazador03: ['trazador_03', 120],
   trazador04: ['trazador_04', 120], trazador05: ['trazador_05', 120],
 };
 // Lo que la revisión exige completar en el sistema financiero (hallazgo «Completar los campos de información»); la meta y la fuente/fondo se revisan aparte
-const OBLIGATORIOS = [['costo', 'Costo actividad'], ['politica_publica', 'Política pública línea estratégica'],
+const OBLIGATORIOS = [['costo', 'Costo actividad'], ['ccpet', 'Tipo de gasto CCPET'], ['politica_publica', 'Política pública línea estratégica'],
   ['tipo_gasto', 'Gasto FBK/GO'], ['gasto_social', 'Gasto social']];
 
 function numero(v, campo) {
@@ -106,7 +106,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
     .forEach((r) => { if (!vigsAct.has(r.a)) vigsAct.set(r.a, new Set()); vigsAct.get(r.a).add(r.v); });
   const fuentesDe = (aid) => fts.filter((f) => f.actividad_id === aid).map((f) => {
     const c = f.ult_mes ? corte.get(f.id, vigencia, f.ult_mes) : null;
-    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep,
+    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, adicion: f.tipo === 'adicion', observacion: f.observacion || '', ccpet: f.ccpet_codigo || '',
       definitivo: f.def_vig, origen: f.def_origen || '', mes: f.ult_mes || null,
       compromisos: c ? c.compromisos : null, obligaciones: c ? c.obligaciones : null, pagos: c ? c.pagos : null, origenEjecucion: c ? c.origen : '' };
   });
@@ -137,6 +137,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
     const d = { definitivo: dif(banco.definitivo, piip.vigente), obligaciones: dif(banco.obligaciones, piip.obligado) };
     return { ...d, cuadra: Math.abs(d.definitivo || 0) < 1 && Math.abs(d.obligaciones || 0) < 1 };
   };
+  const metasVig = new Map(db.prepare('SELECT m.producto_id AS p, m.meta FROM producto_metas m JOIN proyecto_productos x ON x.id = m.producto_id WHERE x.proyecto_id = ? AND m.vigencia = ?').all(p.id, vigencia).map((r) => [r.p, r.meta]));
   const grupos = new Map();   // objetivo específico (texto) → productos, en el orden en que aparecen
   for (const x of prods) {
     const k = txt(x.objetivo_especifico, LARGO.objetivoEspecifico);
@@ -158,7 +159,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
       });
     grupos.get(k).push({
       id: x.id, nombre: x.nombre, meta: x.meta, unidad: x.unidad, indicador: x.indicador, costo: x.costo, codigoCatalogo: x.codigo_catalogo, enMga: !!x.en_mga,
-      metaPlan: metaPlan(x), sugeridas: sugeridas(x),
+      metaPlan: metaPlan(x), sugeridas: sugeridas(x), metaVigencia: metasVig.has(x.id) ? metasVig.get(x.id) : null,
       costoActividades: actividades.reduce((s, a) => s + (a.costo || 0), 0),
       definitivo: actividades.reduce((s, a) => s + a.fuentes.reduce((t, f) => t + (f.definitivo || 0), 0), 0),
       actividades, quitable: actividades.every((a) => a.quitable) && !x.meta_key });
@@ -267,6 +268,7 @@ function datosActividad(body) {
     if (!(k in body)) continue;
     let v = txt(body[k], max);
     if (k === 'numeroTarea') v = v.replace(/\D/g, '');
+    if (k === 'ccpet' && v && !/^[\d.]+$/.test(v)) throw new ErrorUsuario('El tipo de gasto CCPET solo lleva números y puntos (p. ej. 2320202009).');
     if ((k === 'fechaInicio' || k === 'fechaFin') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ErrorUsuario('Fecha inválida (use AAAA-MM-DD).');
     if (valores) { v = v.toUpperCase(); if (v && !valores.includes(v)) throw new ErrorUsuario('Valor no permitido en «' + k + '»: use ' + valores.join(' o ') + '.'); }
     d[col] = v;
@@ -391,4 +393,22 @@ export function radicacionInicial(db, ctx, id, body) {
     tocar(db, ctx, p);
   });
   return { proyectoId: p.id, desde, hacia, actividades: creadas.length, creadas };
+}
+
+// ---- Meta del producto para una vigencia: lo que se debe alcanzar ese año ----
+export function fijarMetaVigencia(db, ctx, id, pid, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const x = producto(db, p, pid);
+  const vig = vigenciaValida(body.vigencia);
+  if (!vig) throw new ErrorUsuario('Vigencia inválida.');
+  const meta = numero(body.meta, 'meta de la vigencia');
+  const antes = db.prepare('SELECT meta FROM producto_metas WHERE producto_id = ? AND vigencia = ?').get(x.id, vig);
+  tx(db, () => {
+    if (meta == null) db.prepare('DELETE FROM producto_metas WHERE producto_id = ? AND vigencia = ?').run(x.id, vig);
+    else db.prepare(`INSERT INTO producto_metas (tenant_id, producto_id, vigencia, meta, actualizado_por) VALUES (?,?,?,?,?)
+      ON CONFLICT(producto_id, vigencia) DO UPDATE SET meta = excluded.meta, actualizado_por = excluded.actualizado_por, actualizado_en = strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+      .run(ctx.tenant.id, x.id, vig, meta, ctx.user.id);
+    tocar(db, ctx, p);
+  });
+  return { proyectoId: p.id, id: x.id, producto: x.nombre, vigencia: vig, antes: antes ? antes.meta : null, despues: meta };
 }
