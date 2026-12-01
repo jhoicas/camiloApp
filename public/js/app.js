@@ -55,7 +55,7 @@
     { id: 'inicio', t: 'Inicio', ic: '◆', p: 'tablero.ver', f: vInicio },
     { id: 'formulacion', t: 'Formulación IA', ic: '✦', p: 'proyecto.ver', f: vFormulacion },
     { id: 'proyectos', t: 'Proyectos', ic: '▤', p: 'proyecto.ver', f: vProyectos },
-    { id: 'actualizacion', t: 'Actualizar proyectos', ic: '✎', p: 'proyecto.ver', f: () => vActualizacion() },
+    { id: 'actualizacion', t: 'Registro y actualización', ic: '✎', p: 'proyecto.ver', f: () => vActualizacion() },
     { id: 'pdm', t: 'Plan de desarrollo', ic: '◎', p: 'pdm.ver', f: vPdm },
     { id: 'fuentes', t: 'Fuentes', ic: '$', p: 'pdm.ver', f: vFuentes },
     { id: 'piip', t: 'Seguimiento', ic: '↗', p: 'piip.ver', f: vPiip },
@@ -811,7 +811,7 @@
     });
   }
 
-  // ---------- ACTUALIZAR PROYECTOS: objetivo general → objetivos específicos → productos (metas) → actividades × fuente ----------
+  // ---------- REGISTRO Y ACTUALIZACIÓN DE PROYECTOS: objetivo general → objetivos específicos → productos (metas) → actividades × fuente ----------
   // Hermano del seguimiento: aquí se mantiene QUÉ es el proyecto. Cada actividad aparece una vez por fuente de financiación
   // (si la fuente cambia, la actividad se repite), con el valor definitivo de la vigencia: lo llena la carga del presupuesto
   // detallado o de la ejecución presupuestal, o se registra a mano.
@@ -838,11 +838,15 @@
         '</td><td class="n">' + p.objetivos + '</td><td class="n">' + p.productos + '</td><td class="n">' + p.actividades + '</td><td class="n">' + short(p.costo) +
         '</td><td><button type="button" class="b sm' + (p.editable ? ' pri' : '') + '" data-abrir-ac="' + p.id + '">' + (p.editable ? 'Actualizar' : 'Ver') + '</button></td></tr>').join('') ||
         '<tr><td colspan="8" class="mut">No hay proyectos' + (AC.filtro ? ' con ese filtro' : '') + '.</td></tr>') + '</tbody></table></div>';
-    $main.innerHTML = head('Actualizar proyectos', 'Estructura de los proyectos',
-      'Nombre, objetivo general, objetivos específicos, productos (metas) y actividades con sus fuentes de financiación. Se actualiza con la carga del presupuesto detallado o de la ejecución presupuestal (<b>Cargar datos</b>), con el XML de la MGA o a mano.') +
+    $main.innerHTML = head('Registro y actualización de proyectos', 'Estructura de los proyectos',
+      'Nombre, objetivo general, objetivos específicos, productos (metas) con la meta del plan que homologan, y actividades con sus fuentes de financiación. Se actualiza con la carga del presupuesto detallado o de la ejecución presupuestal (<b>Cargar datos</b>), con el XML de la MGA o a mano.',
+      puede('proyecto.crear') ? '<button type="button" class="b pri" data-reg="mga">Registrar desde la MGA (XML)</button><button type="button" class="b" data-reg="nuevo">Registrar manualmente</button>' : '') +
       '<div class="row"><input type="search" id="acf" placeholder="Buscar por nombre, PI, BPIN o dependencia" value="' + esc(AC.filtro) + '" style="max-width:420px"></div><div id="act">' + tabla() + '</div>';
     document.getElementById('acf').oninput = (e) => { AC.filtro = e.target.value; document.getElementById('act').innerHTML = tabla(); };
-    $main.onclick = (e) => { const b = e.target.closest('[data-abrir-ac]'); if (b) vActualizacion(Number(b.dataset.abrirAc)); };
+    $main.onclick = (e) => {
+      const r = e.target.closest('[data-reg]'); if (r) { ABRIR = r.dataset.reg; return ir('proyectos'); }   // mismo flujo de registro de la ficha
+      const b = e.target.closest('[data-abrir-ac]'); if (b) vActualizacion(Number(b.dataset.abrirAc));
+    };
   }
 
   async function acDetalle() {
@@ -852,12 +856,31 @@
     const btn = (acc, txt, data, cls) => '<button type="button" class="b sm ' + (cls || 'ghost') + '" data-acc="' + acc + '"' + Object.entries(data || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('') + '>' + txt + '</button>';
     const kpi = (t, v, s, warn) => '<div class="kpi' + (warn ? ' warn' : '') + '"><span>' + t + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
     const COLS = 8;
-    const filaProducto = (x) => '<tr class="acprod"><td colspan="' + COLS + '"><div class="row spread"><div><span class="lab">Producto · meta</span><br><b>' + esc(x.nombre) + '</b>' +
+    // Producto MGA a la izquierda y, a su lado, la meta del plan de desarrollo que homologa (código de producto + texto), para que se sepa a qué meta aporta
+    const bloqueMeta = (x) => {
+      const m = x.metaPlan;
+      if (m) return '<div style="border-left:3px solid var(--ok);padding-left:10px"><span class="lab">Meta del plan de desarrollo que homologa</span><br>' +
+        (m.codigoProducto ? '<span class="pill' + (m.coincideCatalogo ? ' ok' : ' warn') + '" title="' + (m.coincideCatalogo ? 'Mismo código de producto que el catálogo MGA del producto' : 'El código de producto de la meta no coincide con el del producto MGA') + '">Producto ' + esc(m.codigoProducto) + (m.coincideCatalogo ? ' ✓' : ' ≠') + '</span> ' : '') +
+        '<b>' + esc(m.texto || m.transcripcion) + '</b>' +
+        '<div class="small">' + [m.lineaBase != null ? 'Línea base <b>' + Number(m.lineaBase).toLocaleString('es-CO') + '</b>' : '', m.metaCuatrienio != null ? 'Meta cuatrienio <b>' + Number(m.metaCuatrienio).toLocaleString('es-CO') + '</b>' : '',
+          m.programadaVigencia != null ? 'Programado ' + AC.vig + ' <b>' + Number(m.programadaVigencia).toLocaleString('es-CO') + '</b>' : ''].filter(Boolean).join(' · ') + '</div>' +
+        '<div class="small mut">' + [m.linea ? 'Línea ' + esc(m.linea) + (m.lineaNombre ? ' · ' + esc(m.lineaNombre) : '') : '', m.programa ? 'Programa: ' + esc(m.programa) : '', m.indicador ? 'Indicador: ' + esc(m.indicador) : ''].filter(Boolean).join(' · ') + '</div>' +
+        (m.transcripcion && m.transcripcion !== m.texto ? '<div class="small">Transcripción: ' + esc(m.transcripcion) + '</div>' : '') +
+        (m.enPlanVigente ? '' : '<div class="small" style="color:var(--bad)">Esta meta ya no está en el plan vigente: revise la homologación.</div>') + '</div>';
+      return '<div style="border-left:3px solid var(--hi);padding-left:10px"><span class="lab">Meta del plan de desarrollo</span><br><span class="pill warn">Sin homologar</span>' +
+        (x.sugeridas.length ? '<div class="small" style="margin-top:4px">Metas del plan con el mismo código de producto (' + esc(x.codigoCatalogo) + '):<ul style="margin:4px 0 0;padding-left:18px">' +
+          x.sugeridas.map((g) => '<li>' + esc(g.texto) + (V.homologable ? ' ' + btn('homologar', 'Usar esta', { pid: x.id, key: g.key }) : '') + '</li>').join('') + '</ul></div>'
+          : '<div class="small mut">' + (V.planCargado ? 'Ninguna meta del plan tiene el código de producto ' + esc(x.codigoCatalogo || '(sin código)') + '.' : 'Aún no se ha cargado el plan de desarrollo.') + '</div>') + '</div>';
+    };
+    const filaProducto = (x) => '<tr class="acprod"><td colspan="' + COLS + '"><div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start">' +
+      '<div><span class="lab">Producto MGA · meta del proyecto</span><br>' + (x.codigoCatalogo ? '<span class="pill">Producto ' + esc(x.codigoCatalogo) + '</span> ' : '<span class="pill na">Sin código de producto</span> ') + '<b>' + esc(x.nombre) + '</b>' +
       (x.enMga ? '' : ' <span class="pill na" title="Creado en el banco; no viene del XML de la MGA">Banco</span>') +
-      '<div class="small">Meta: <b>' + (x.meta == null ? '—' : Number(x.meta).toLocaleString('es-CO')) + '</b> ' + esc(x.unidad || '') + (x.indicador ? ' · Indicador: ' + esc(x.indicador) : '') +
-      (x.codigoCatalogo ? ' · Catálogo ' + esc(x.codigoCatalogo) : '') + (x.metaPlan ? ' · Meta del plan ' + esc(x.metaPlan.codigo || '') : ' · <span class="mut">Sin homologar con el plan</span>') +
-      ' · Costo MGA ' + short(x.costoActividades) + ' · Definitivo ' + AC.vig + ' ' + short(x.definitivo) + '</div></div>' +
-      (ed ? '<div class="row">' + btn('prod-editar', 'Editar', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) + (x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div>' : '') + '</div></td></tr>';
+      '<div class="small">Meta: <b>' + (x.meta == null ? '—' : Number(x.meta).toLocaleString('es-CO')) + '</b> ' + esc(x.unidad || '') + (x.indicador ? ' · Indicador: ' + esc(x.indicador) : '') + '</div>' +
+      '<div class="small mut">Costo MGA ' + short(x.costoActividades) + ' · Definitivo ' + AC.vig + ' ' + short(x.definitivo) + '</div></div>' +
+      bloqueMeta(x) + '</div>' +
+      '<div class="row" style="margin-top:8px">' + (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
+      (V.homologable && V.planCargado ? btn('homologar', x.metaPlan ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') +
+      (ed && x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div></td></tr>';
     const filasActividad = (x, a) => {
       const acciones = (ed ? btn('act-editar', 'Editar', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + (fed ? btn('fte-nueva', '+ Fuente', { aid: a.id }) : '');
       const nom = (i) => i === 0 ? '<b>' + esc(a.nombre) + '</b>' + (a.enMga ? '' : ' <span class="pill na">Banco</span>') + '<div class="small mut">Costo MGA ' + money(a.costo) + '</div>' : '<span class="mut small">↳ misma actividad, otra fuente</span>';
@@ -872,13 +895,14 @@
       '<div class="tw"><table><thead><tr><th>Actividad</th><th>Etapa</th><th>Fuente</th><th class="n">Definitivo ' + AC.vig + '</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th></th></tr></thead><tbody>' +
       o.productos.map((x) => filaProducto(x) + (x.actividades.length ? x.actividades.map((a) => filasActividad(x, a)).join('') : '<tr><td colspan="' + COLS + '" class="mut small">Este producto aún no tiene actividades.</td></tr>')).join('') +
       '</tbody></table></div></section>';
-    $main.innerHTML = head('Actualizar proyectos', P.nombre, (P.codigoPi ? 'PI ' + esc(P.codigoPi) + ' · ' : '') + [P.bpin ? 'BPIN ' + esc(P.bpin) : '', esc(P.dependencia || ''), esc(P.estado)].filter(Boolean).join(' · '),
+    $main.innerHTML = head('Registro y actualización de proyectos', P.nombre, (P.codigoPi ? 'PI ' + esc(P.codigoPi) + ' · ' : '') + [P.bpin ? 'BPIN ' + esc(P.bpin) : '', esc(P.dependencia || ''), esc(P.estado)].filter(Boolean).join(' · '),
       '<button type="button" class="b" data-acc="volver">← Todos los proyectos</button>') +
       '<div id="acmsg"></div>' +
       '<div class="kpis">' + kpi('Objetivos específicos', R.objetivos, R.sinObjetivoEspecifico ? R.sinObjetivoEspecifico + ' producto(s) sin objetivo' : '', R.sinObjetivoEspecifico) +
         kpi('Productos (metas)', R.productos, R.productosSinMeta ? R.productosSinMeta + ' sin meta' : (R.productosSinActividades ? R.productosSinActividades + ' sin actividades' : ''), R.productosSinMeta || R.productosSinActividades) +
         kpi('Actividades', R.actividades, R.actividadesSinFuente ? R.actividadesSinFuente + ' sin fuente' : 'Todas con fuente', R.actividadesSinFuente) +
         kpi('Definitivo ' + AC.vig, short(V.definitivo), 'Costo MGA ' + short(P.costoActividades)) + '</div>' +
+      (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
       '<section class="card"><div class="row spread"><div><span class="lab">Nombre del proyecto</span><h2 style="margin:2px 0 8px">' + esc(P.nombre) + '</h2><span class="lab">Objetivo general</span><p style="margin:2px 0 0">' +
         (P.objetivo ? esc(P.objetivo) : '<span class="pill warn">Sin objetivo general</span>') + '</p></div>' + (ed ? btn('proy-editar', 'Editar') : '') + '</div><div id="acform-proy"></div></section>' +
       V.objetivos.map(bloqueObjetivo).join('') +
@@ -950,6 +974,17 @@
             (d) => post(base + '/actividades/' + a.id, { ...d, costo: pesosIn(d.costo) })); }
           case 'act-quitar': { const a = actDe(ds.aid); if (!confirm('¿Quitar la actividad «' + a.nombre + '»? Queda en la auditoría.')) return;
             await post(base + '/actividades/' + a.id + '/quitar'); return acDetalle(); }
+          case 'homologar': {
+            const x = prodDe(ds.pid);
+            if (ds.key) { const g = V.metasPlan.find((m) => m.key === ds.key); if (!confirm('¿Homologar «' + x.nombre + '» con la meta «' + (g ? g.texto : '') + '»?')) return;
+              await post('/api/proyectos/' + P.id + '/productos/' + x.id + '/homologar', { metaKey: ds.key, vigencia: AC.vig }); return acDetalle(); }
+            const ops = V.metasPlan.slice().sort((a, b) => ((b.codigoProducto === x.codigoCatalogo) - (a.codigoProducto === x.codigoCatalogo)) || String(a.linea).localeCompare(String(b.linea)));
+            return formulario(fila, 'Meta del plan de desarrollo para «' + x.nombre.slice(0, 80) + '»', [
+              { k: 'metaKey', l: 'Meta del plan (primero las del mismo código de producto ' + (x.codigoCatalogo || '') + ')', tipo: 'select', v: x.metaPlan ? x.metaPlan.key : '',
+                op: [['', '— Sin meta del plan (solo transcripción) —']].concat(ops.map((m) => [m.key, (m.codigoProducto === x.codigoCatalogo ? '★ ' : '') + '[' + (m.codigoProducto || 's/c') + '] L' + m.linea + ' · ' + m.texto.slice(0, 140)])) },
+              { k: 'transcripcion', l: 'Transcripción literal de la meta (si se deja vacía, se copia el texto del plan)', tipo: 'area', v: x.metaPlan ? x.metaPlan.transcripcion : '', max: 1000 }],
+              (d) => post('/api/proyectos/' + P.id + '/productos/' + x.id + '/homologar', { metaKey: d.metaKey || null, transcripcion: d.transcripcion, vigencia: AC.vig }));
+          }
           case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
             (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
           case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),

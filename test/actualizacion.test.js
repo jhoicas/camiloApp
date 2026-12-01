@@ -120,3 +120,37 @@ test('permisos: la secretaría solo actualiza los proyectos de su dependencia y 
     assert.equal((await co.post('/api/actualizacion/' + ajeno.id + '/proyecto', { objetivo: 'x' })).statusCode, 403);
   } finally { await fin(); }
 });
+
+test('al lado de cada producto: la meta del plan que homologa, sugerencias por código de producto y homologar', async () => {
+  const { sesion, fin } = await entorno();
+  try {
+    const { anexoDemo } = await import('../scripts/demo-files.js');
+    const pl = await sesion('planeacion@demo.test');
+    const r = (await pl.subir('/api/imports/anexo', 'anexo.xlsx', anexoDemo())).json();
+    assert.equal((await pl.post('/api/imports/' + r.id + '/confirmar')).statusCode, 200);
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    let v = (await fo.get('/api/actualizacion/' + p.id)).json();
+    assert.ok(v.planCargado && v.homologable && v.metasPlan.length > 0);
+    const x = v.objetivos[0].productos[0];
+    assert.equal(x.metaPlan, null);
+    assert.equal(v.resumen.productosSinHomologar, v.resumen.productos);
+    // Sugeridas = metas del plan con el mismo código de producto del catálogo MGA
+    for (const g of x.sugeridas) assert.equal(g.codigoProducto, x.codigoCatalogo);
+    const meta = x.sugeridas[0] || v.metasPlan[0];
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/productos/' + x.id + '/homologar', { metaKey: meta.key })).statusCode, 200);
+    v = (await fo.get('/api/actualizacion/' + p.id)).json();
+    const h = v.objetivos.flatMap((o) => o.productos).find((y) => y.id === x.id).metaPlan;
+    assert.equal(h.key, meta.key);
+    assert.equal(h.texto, meta.texto);
+    assert.equal(h.codigoProducto, meta.codigoProducto);
+    assert.equal(h.coincideCatalogo, meta.codigoProducto === x.codigoCatalogo);
+    assert.ok(h.enPlanVigente);
+    assert.ok('metaCuatrienio' in h && 'programadaVigencia' in h && 'lineaBase' in h);
+    // Consulta no recibe las opciones para homologar
+    const co = await sesion('concejo@demo.test');
+    const vc = (await co.get('/api/actualizacion/' + p.id)).json();
+    assert.equal(vc.homologable, false);
+    assert.deepEqual(vc.metasPlan, []);
+  } finally { await fin(); }
+});

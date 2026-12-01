@@ -72,7 +72,7 @@ function bpinLibre(db, tenantId, bpin, idActual) {
 }
 
 // Proyectos que vienen en la hoja "Proyectos" del Anexo 1 vigente y aún no tienen ficha
-function delAnexo(db, tenantId) {
+export function delAnexo(db, tenantId) {
   const v = db.prepare(`SELECT i.data_json FROM pdm_vigente p JOIN imports i ON i.id = p.import_id WHERE p.tenant_id = ? AND i.tenant_id = ?`).get(tenantId, tenantId);
   if (!v) return { metas: [], lineas: {}, proyectos: [] };
   const a = JSON.parse(v.data_json);

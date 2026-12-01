@@ -1,4 +1,4 @@
-// Actualización de proyectos: estructura de la cadena de valor para mantenerla al día.
+// Registro y actualización de proyectos: estructura de la cadena de valor para mantenerla al día.
 //   Proyecto (nombre, objetivo general)
 //     → objetivos específicos
 //         → productos (= metas: cantidad, unidad, indicador)
@@ -9,10 +9,10 @@
 import { ErrorUsuario } from './servicios.js';
 import { puede } from './permisos.js';
 import { tx } from './db.js';
-import { puedeEditar } from './proyectos.js';
+import { puedeEditar, delAnexo } from './proyectos.js';
 import { CORE } from './importar.js';
-import { vigenciaValida, vigenciaPorDefecto, cuatrienio } from './vigencias.js';
-import { puedeEjecucion } from './cadena.js';
+import { vigenciaValida, vigenciaPorDefecto, cuatrienio, programado } from './vigencias.js';
+import { puedeEjecucion, puedeHomologar } from './cadena.js';
 
 const ahora = () => new Date().toISOString();
 const txt = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -96,6 +96,20 @@ export function vista(db, ctx, id, vigenciaPedida) {
   const prods = db.prepare('SELECT * FROM proyecto_productos WHERE proyecto_id = ? ORDER BY en_mga DESC, orden, id').all(p.id);
   const acts = db.prepare(`SELECT a.*, (SELECT COUNT(*) FROM actividad_fuentes f WHERE f.actividad_id = a.id) AS fuentes
     FROM proyecto_actividades a WHERE a.proyecto_id = ? ORDER BY a.en_mga DESC, a.orden, a.id`).all(p.id);
+  // Plan de desarrollo vigente: para mostrar al lado de cada producto la meta que homologa (y sugerir las que comparten código de producto)
+  const anexo = delAnexo(db, ctx.tenant.id);
+  const metaPorKey = new Map((anexo.metas || []).map((m) => [m.k, m]));
+  const metaPlan = (x) => {
+    if (!x.meta_key && !x.meta_texto && !x.meta_transcripcion) return null;
+    const m = x.meta_key ? metaPorKey.get(x.meta_key) : null;
+    const linea = x.meta_linea || (m && m.l) || '';
+    return { key: x.meta_key || null, codigoProducto: x.meta_codigo || (m && m.c) || '', texto: x.meta_texto || '', transcripcion: x.meta_transcripcion || '',
+      linea, lineaNombre: (anexo.lineas || {})[linea] || '', programa: m ? m.p : '', indicador: m ? m.i : '', enPlanVigente: !!m || !x.meta_key,
+      // Cantidades de la meta en el plan: línea base, meta del cuatrienio y lo programado en la vigencia
+      lineaBase: m && m.lb != null ? m.lb : null, metaCuatrienio: m && m.mc != null ? m.mc : null, programadaVigencia: m ? programado(m, vigencia) : null,
+      coincideCatalogo: !!(x.codigo_catalogo && (x.meta_codigo || (m && m.c)) === x.codigo_catalogo) };
+  };
+  const sugeridas = (x) => x.meta_key || !x.codigo_catalogo ? [] : (anexo.metas || []).filter((m) => m.c === x.codigo_catalogo).slice(0, 5).map((m) => ({ key: m.k, codigoProducto: m.c, texto: m.m, linea: m.l }));
   const grupos = new Map();   // objetivo específico (texto) → productos, en el orden en que aparecen
   for (const x of prods) {
     const k = txt(x.objetivo_especifico, LARGO.objetivoEspecifico);
@@ -104,7 +118,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
       id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0 }));
     grupos.get(k).push({
       id: x.id, nombre: x.nombre, meta: x.meta, unidad: x.unidad, indicador: x.indicador, costo: x.costo, codigoCatalogo: x.codigo_catalogo, enMga: !!x.en_mga,
-      metaPlan: x.meta_codigo || x.meta_texto ? { codigo: x.meta_codigo, texto: x.meta_texto } : null,
+      metaPlan: metaPlan(x), sugeridas: sugeridas(x),
       costoActividades: actividades.reduce((s, a) => s + (a.costo || 0), 0),
       definitivo: actividades.reduce((s, a) => s + a.fuentes.reduce((t, f) => t + (f.definitivo || 0), 0), 0),
       actividades, quitable: actividades.every((a) => a.quitable) && !x.meta_key });
@@ -118,9 +132,12 @@ export function vista(db, ctx, id, vigenciaPedida) {
     definitivo: objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.definitivo, 0), 0),
     resumen: { objetivos: objetivos.filter((o) => o.texto).length, productos: prods.length, actividades: acts.length,
       productosSinActividades: objetivos.flatMap((o) => o.productos).filter((x) => !x.actividades.length).length,
-      productosSinMeta: prods.filter((x) => !(x.meta > 0)).length, sinObjetivoEspecifico: (grupos.get('') || []).length,
+      productosSinMeta: prods.filter((x) => !(x.meta > 0)).length, productosSinHomologar: prods.filter((x) => !x.meta_key && !x.meta_transcripcion).length, sinObjetivoEspecifico: (grupos.get('') || []).length,
       actividadesSinFuente: acts.filter((a) => !a.fuentes).length },
-    editable: puedeEditar(ctx, p), fuentesEditables: puedeEjecucion(ctx, p),
+    editable: puedeEditar(ctx, p), fuentesEditables: puedeEjecucion(ctx, p), homologable: puedeHomologar(ctx, p),
+    planCargado: !!(anexo.metas || []).length,
+    // Opciones para homologar: todas las metas del plan vigente (las del mismo código de producto se ordenan primero en la pantalla)
+    metasPlan: puedeHomologar(ctx, p) ? (anexo.metas || []).map((m) => ({ key: m.k, codigoProducto: m.c, texto: m.m, linea: m.l, lineaNombre: (anexo.lineas || {})[m.l] || '', indicador: m.i })) : [],
   };
 }
 
