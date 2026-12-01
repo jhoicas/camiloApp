@@ -103,6 +103,8 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     // Misma fuente otra vez: se rechaza como fuente, pero se acepta como adición (más dinero), con su explicación
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 1, vigencia: 2026 })).statusCode, 409);
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 250000, vigencia: 2026, adicion: true, observacion: 'Adición por mayor cobertura' })).statusCode, 200);
+    // Adición con otra fuente: nueva fila (nuevo elemento)
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '9.9', nombre: 'Crédito', definitivo: 100000, vigencia: 2026, adicion: true })).statusCode, 200);
     const v2 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
     const obj = v2.objetivos.find((o) => o.texto === 'Objetivo específico ajustado');
     const nuevo = obj.productos.find((x) => x.id === pid);
@@ -110,12 +112,16 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     assert.equal(nuevo.metaVigencia, 4);
     assert.equal(nuevo.enMga, false);
     const act = nuevo.actividades.find((a) => a.id === aid);
+    // Misma fuente: se suma al registro existente (no crea elemento nuevo); otra fuente: fila nueva
     assert.equal(act.fuentes.length, 3);
-    assert.deepEqual(act.fuentes.map((f) => f.definitivo).sort((a, b) => a - b), [250000, 500000, 1000000]);
-    const ad = act.fuentes.find((f) => f.adicion);
-    assert.equal(ad.observacion, 'Adición por mayor cobertura');
-    assert.equal(act.fuentes[0].origen, 'manual');
-    assert.equal(nuevo.definitivo, 1750000);
+    const sgp = act.fuentes.find((f) => f.nombre === 'SGP Educación');
+    assert.equal(sgp.definitivo, 1250000);
+    assert.equal(sgp.adiciones[0].valor, 250000);
+    assert.equal(sgp.adiciones[0].observacion, 'Adición por mayor cobertura');
+    assert.ok(act.fuentes.find((f) => f.nombre === 'Crédito').adicion);
+    assert.equal(sgp.origen, 'adicion');   // el definitivo quedó marcado como adición
+    assert.equal(act.fuentes.find((f) => f.nombre === 'Recursos propios').origen, 'manual');
+    assert.equal(nuevo.definitivo, 1850000);
     assert.equal(v2.proyecto.objetivo, 'Mejorar la calidad educativa');
     // En otra vigencia el definitivo está vacío
     const v27 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2027')).json();
@@ -349,21 +355,21 @@ test('carga masiva de documentos: carpeta, proyecto (PI) y vigencia salen del no
   } finally { await fin(); }
 });
 
-test('elemento PEP: aparece al aprobar el registro (PI + número del producto + orden de la actividad)', async () => {
+test('elemento PEP: el código de cada actividad × fuente (PI/objetivo/producto/actividad/fuente) al aprobar el registro', async () => {
   const { sesion, fin } = await entorno();
   try {
     const fo = await sesion('formulador@demo.test');
     const p = await proyectoMga(fo);
     let v = (await fo.get('/api/actualizacion/' + p.id)).json();
     assert.equal(v.registroAprobado, false);
-    assert.ok(v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).every((a) => !a.ficha.pep));
+    const a0 = v.objetivos[0].productos[0].actividades[0];
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a0.id + '/fuentes', { codigo: '1', nombre: 'SGP', definitivo: 10, vigencia: 2026 })).statusCode, 200);
     const vi = await sesion('viabilizador@demo.test');
     const r = await vi.post('/api/proyectos/' + p.id + '/vobo', { tipo: 'registro', decision: 'aprobado' });
     assert.equal(r.statusCode, 200, r.body);
     v = (await fo.get('/api/actualizacion/' + p.id)).json();
     assert.equal(v.registroAprobado, true);
-    const x = v.objetivos[0].productos[0];
-    assert.equal(x.actividades[0].ficha.pep, v.proyecto.codigoBanco + '.' + x.codigoCatalogo + '.01');
+    assert.ok(v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).flatMap((a) => a.fuentes).every((f) => new RegExp('^' + v.proyecto.codigoBanco + '/\\d+/\\d+/\\d{2}/\\d{2}$').test(f.elemento)));
     // El visto bueno del registro sigue aprobado: asignar el PEP no reabre la revisión
     const f = (await fo.get('/api/proyectos/' + p.id)).json();
     assert.equal(f.vobo.registro.estado, 'aprobado');
@@ -394,6 +400,8 @@ test('registrado: queda bloqueado; solo se adicionan actividades y fuentes nueva
     assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + r.json().id, { ccpet: '2320202009' })).statusCode, 200);
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '2', nombre: 'Propios', definitivo: 50, vigencia: 2026 })).statusCode, 200);
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '1', nombre: 'SGP', definitivo: 25, vigencia: 2026, adicion: true })).statusCode, 200);
+    const sum = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json().objetivos[0].productos[0].actividades.find((y) => y.id === a.id).fuentes.find((y) => y.id === fid);
+    assert.equal(sum.definitivo, 125);   // registrada, misma fuente: la adición se suma al mismo registro
     assert.ok(f0);
   } finally { await fin(); }
 });

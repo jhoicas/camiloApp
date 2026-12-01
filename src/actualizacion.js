@@ -12,7 +12,7 @@ import { tx } from './db.js';
 import { puedeEditar, delAnexo } from './proyectos.js';
 import { CORE } from './importar.js';
 import { vigenciaValida, vigenciaPorDefecto, cuatrienio, programado } from './vigencias.js';
-import { puedeEjecucion, puedeHomologar } from './cadena.js';
+import { puedeEjecucion, puedeHomologar, asignarCodigosElemento } from './cadena.js';
 
 const ahora = () => new Date().toISOString();
 const txt = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -102,6 +102,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
     FROM actividad_fuentes f LEFT JOIN fuente_definitivo d ON d.fuente_id = f.id AND d.vigencia = ?
     WHERE f.proyecto_id = ? ORDER BY f.id`).all(vigencia, vigencia, p.id);
   const corte = db.prepare('SELECT compromisos, obligaciones, pagos, origen FROM fuente_ejecucion WHERE fuente_id = ? AND vigencia = ? AND mes = ?');
+  const adicionesDe = db.prepare('SELECT valor, observacion, creado_en FROM fuente_adiciones WHERE fuente_id = ? AND vigencia = ? ORDER BY id');
   // Vigencias en que cada actividad tiene valor (definitivo o ejecución): como en el sistema financiero, cada tarea pertenece a una vigencia
   const vigsAct = new Map();
   db.prepare(`SELECT f.actividad_id AS a, d.vigencia AS v FROM fuente_definitivo d JOIN actividad_fuentes f ON f.id = d.fuente_id WHERE f.proyecto_id = ?
@@ -110,6 +111,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
   const fuentesDe = (aid) => fts.filter((f) => f.actividad_id === aid).map((f) => {
     const c = f.ult_mes ? corte.get(f.id, vigencia, f.ult_mes) : null;
     return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, adicion: f.tipo === 'adicion', observacion: f.observacion || '', ccpet: f.ccpet_codigo || '', bloqueada: !!f.bloqueada,
+      adiciones: adicionesDe.all(f.id, vigencia).map((x) => ({ valor: x.valor, observacion: x.observacion, en: x.creado_en })),
       definitivo: f.def_vig, origen: f.def_origen || '', mes: f.ult_mes || null,
       compromisos: c ? c.compromisos : null, obligaciones: c ? c.obligaciones : null, pagos: c ? c.pagos : null, origenEjecucion: c ? c.origen : '' };
   });
@@ -437,21 +439,9 @@ export function fijarMetaVigencia(db, ctx, id, pid, body) {
 export function asignarPep(db, tenantId, proyectoId) {
   const p = db.prepare('SELECT * FROM proyectos WHERE id = ? AND tenant_id = ?').get(Number(proyectoId), tenantId);
   if (!p) return { asignados: 0 };
-  const base = p.codigo_banco || p.codigo_pi || (p.bpin ? 'BP-' + p.bpin : 'BP-' + p.id);
-  const prods = db.prepare('SELECT * FROM proyecto_productos WHERE proyecto_id = ? ORDER BY en_mga DESC, orden, id').all(p.id);
-  let n = 0;
-  tx(db, () => {
-    prods.forEach((x, i) => {
-      const acts = db.prepare('SELECT id, pep FROM proyecto_actividades WHERE producto_id = ? ORDER BY en_mga DESC, orden, id').all(x.id);
-      acts.forEach((a, j) => {
-        if (a.pep) return;
-        const pep = base + '.' + (x.codigo_catalogo || 'P' + String(i + 1).padStart(2, '0')) + '.' + String(j + 1).padStart(2, '0');
-        db.prepare('UPDATE proyecto_actividades SET pep = ? WHERE id = ?').run(pep, a.id);
-        db.prepare("UPDATE actividad_fuentes SET pep = ? WHERE actividad_id = ? AND pep = ''").run(pep, a.id);
-        n++;
-      });
-    });
-  });
+  // El elemento PEP es el código de elemento de cada registro actividad × fuente (PI del banco/objetivo/producto/actividad/fuente):
+  // ya existe desde que se crea la fuente; al aprobar el registro se completa el que falte y se muestra
+  const n = asignarCodigosElemento(db, tenantId, p.id);
   // Lo registrado queda bloqueado: actividades y fuentes existentes
   db.prepare('UPDATE proyecto_actividades SET bloqueada = 1 WHERE proyecto_id = ?').run(p.id);
   db.prepare('UPDATE actividad_fuentes SET bloqueada = 1 WHERE proyecto_id = ?').run(p.id);

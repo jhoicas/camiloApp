@@ -353,6 +353,21 @@ CREATE TABLE IF NOT EXISTS producto_metas (
   PRIMARY KEY (producto_id, vigencia)
 );
 
+-- Adiciones sumadas a un registro actividad × fuente existente (misma fuente): se suman al definitivo de la vigencia
+-- sin crear un elemento PEP nuevo; aquí queda el historial con su explicación
+CREATE TABLE IF NOT EXISTS fuente_adiciones (
+  id           INTEGER PRIMARY KEY,
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  fuente_id    INTEGER NOT NULL REFERENCES actividad_fuentes(id) ON DELETE CASCADE,
+  vigencia     INTEGER NOT NULL,
+  valor        REAL NOT NULL,
+  antes        REAL,
+  despues      REAL,
+  observacion  TEXT NOT NULL DEFAULT '',
+  usuario_id   INTEGER REFERENCES users(id),
+  creado_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 -- Documentos del proyecto por vigencia (POAI) en las carpetas de SAP: 1 Carta … 7 Anexos. El archivo se guarda por su SHA-256;
 -- quitar un documento lo marca como eliminado (no se borra el archivo, queda para la auditoría).
 CREATE TABLE IF NOT EXISTS proyecto_documentos (

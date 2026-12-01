@@ -859,7 +859,7 @@
   const AC = { id: null, filtro: '', todas: false, tab: 'resumen' };
   const pesosIn = (v) => String(v || '').split(',')[0].replace(/\D/g, '');
   const cantIn = (v) => String(v || '').trim().replace(/\./g, '').replace(',', '.');
-  const ORIGEN = { manual: 'Manual', presupuesto: 'Presupuesto detallado', sap: 'Ejecución presupuestal', rubro: 'Egresos por rubro', 'archivo-html': 'Archivo HTML' };
+  const ORIGEN = { manual: 'Manual', adicion: 'Con adición', presupuesto: 'Presupuesto detallado', sap: 'Ejecución presupuestal', rubro: 'Egresos por rubro', 'archivo-html': 'Archivo HTML' };
   const origenTxt = (o) => o ? (ORIGEN[String(o).split(':')[0]] || o) : '';
 
   async function vActualizacion(id) {
@@ -962,7 +962,9 @@
         const etiquetas = [F.ccpet ? '<span class="pill">CCPET ' + esc(F.ccpet) + '</span>' : '<span class="pill warn">CCPET por completar</span>', F.gastoSocial ? (/^(si|sí)$/i.test(F.gastoSocial) ? '<span class="pill ok">Gasto social</span>' : /^no$/i.test(F.gastoSocial) ? '<span class="pill na">No es gasto social</span>' : '<span class="pill">Gasto social: ' + esc(F.gastoSocial) + '</span>') : '<span class="pill warn">Gasto social por completar</span>',
           F.tipoGasto ? '<span class="pill">' + esc(GASTO[F.tipoGasto] || F.tipoGasto) + '</span>' : '<span class="pill warn">FBK/GO por completar</span>'];
         return esc(a.nombre) + (f ? '<div class="small mut" style="margin-top:2px">' + (f.adicion ? '<span class="pill warn">Adición</span> ' : '') + 'Fuente: ' + esc(f.nombre || f.codigo) + '</div>' +
-          (f.adicion && f.observacion ? '<div class="small" style="margin-top:2px">Explicación: ' + esc(f.observacion) + '</div>' : '') : '') + '<div style="margin-top:4px">' + etiquetas.join(' ') + '</div>'; };
+          (f.adicion && f.observacion ? '<div class="small" style="margin-top:2px">Explicación: ' + esc(f.observacion) + '</div>' : '') +
+          ((f.adiciones || []).length ? '<div class="small" style="margin-top:2px"><span class="pill warn">Adiciones ' + AC.vig + '</span> ' + f.adiciones.map((x) => '+' + money(x.valor) + (x.observacion ? ' (' + esc(x.observacion) + ')' : '')).join(' · ') + '</div>' : '') : '') +
+          '<div style="margin-top:4px">' + etiquetas.join(' ') + '</div>'; };
       let total = 0;
       const producto = (x) => {
         const filas = [];
@@ -984,7 +986,7 @@
             (x.metaPlan ? (x.metaPlan.codigoProducto ? esc(x.metaPlan.codigoProducto) + ' <span class="pill' + (x.metaPlan.coincideCatalogo ? ' ok">✓' : ' warn">≠') + '</span> ' : '') + esc(x.metaPlan.texto || x.metaPlan.transcripcion)
               : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable && !reg ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '')) + '</div></div></div></div>' +
           '<div class="fingrid fincab"><label>Elemento PEP</label><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>Vigencia</label><span></span></div>' +
-          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda((a.ficha && a.ficha.pep) ? esc(a.ficha.pep) : '<span class="mut small">Al aprobar el registro</span>') + celda(descripcion(a, f)) +
+          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(!f ? '' : (V.registroAprobado && f.elemento) ? esc(f.elemento) : '<span class="mut small">Al aprobar el registro</span>') + celda(descripcion(a, f)) +
             (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') + celda(String(a.vigencia || AC.vig)) +
             '<div class="row">' + (edAdd && !a.bloqueada ? btn('act-editar', 'Actividad', { aid: a.id, pid: x.id }) : '') + (fed ? (f && !f.bloqueada ? btn('fte-editar', 'Valor', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') +
               (edAdd && !a.bloqueada && a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') + (a.bloqueada ? '<span class="pill na" title="Registrada: no se modifica">Registrada</span>' : '') + '</div></div>').join('')
@@ -1089,7 +1091,6 @@
     ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
     // Campos de la ficha de la actividad («Datos Plan de Desarrollo» y datos básicos de la tarea)
     const camposTarea = (S) => [
-      { k: 'pep', l: 'Elemento PEP', v: S.pep || '', max: 60, ayuda: 'Se asigna solo al aprobar el registro (PI del proyecto + número del producto + orden de la actividad). Puede reemplazarlo por el del sistema financiero.' },
       { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, lista: (V.catalogoCcpet || []).map((c) => [c.codigo, c.nombre]), ayuda: 'Elija de la lista o escriba el código' },
       { k: 'gastoSocial', l: 'Gasto social', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: /^s[ií]$/i.test(S.gastoSocial || '') ? 'SI' : /^no$/i.test(S.gastoSocial || '') ? 'NO' : '' },
       { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
@@ -1145,7 +1146,7 @@
           }
           case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
             (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
-          case 'fte-adicion': { const a = actDe(ds.aid); return formulario(fila, 'Adición para «' + a.nombre.slice(0, 80) + '»: más dinero para la misma actividad (de otra fuente o de la misma)',
+          case 'fte-adicion': { const a = actDe(ds.aid); return formulario(fila, 'Adición para «' + a.nombre.slice(0, 80) + '»: si es la misma fuente se suma a su valor (mismo elemento PEP); si es otra fuente se crea una nueva',
             camposFuente(null).concat([{ k: 'observacion', l: 'Explicación de la adición', tipo: 'area', max: 500, ayuda: 'Puede completarse después' }]),
             (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig, adicion: true })); }
           case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),

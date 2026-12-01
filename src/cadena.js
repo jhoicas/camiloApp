@@ -256,6 +256,20 @@ export function guardarFuente(db, ctx, p, actividadId, body, fuenteId) {
   // Una adición (más dinero para la misma actividad) puede repetir la fuente; la explicación se registra aparte
   const adicion = !fuenteId && (body.adicion === true || body.adicion === 'true' || body.adicion === 1);
   const observacion = txt(body.observacion, 500);
+  // Adición con la MISMA fuente: se suma al registro existente (mismo elemento PEP), aunque esté registrado
+  if (adicion) {
+    const misma = db.prepare("SELECT * FROM actividad_fuentes WHERE tenant_id = ? AND actividad_id = ? AND fuente_codigo = ? AND fuente_nombre = ? ORDER BY id LIMIT 1")
+      .get(ctx.tenant.id, a.id, d.fuente_codigo, d.fuente_nombre);
+    if (misma) {
+      if (defin == null || !(defin > 0)) throw new ErrorUsuario('Indique el valor de la adición.');
+      const antes = definitivoDe(db, misma.id, vig);
+      const despues = (antes || 0) + defin;
+      fijarDefinitivo(db, ctx.tenant.id, misma.id, vig, despues, 'adicion');
+      db.prepare('INSERT INTO fuente_adiciones (tenant_id, fuente_id, vigencia, valor, antes, despues, observacion, usuario_id) VALUES (?,?,?,?,?,?,?,?)')
+        .run(ctx.tenant.id, misma.id, vig, defin, antes, despues, observacion, ctx.user.id);
+      return { id: misma.id, actividad: a.nombre, sumada: true, vigencia: vig, antes, despues, valor: defin, elemento: misma.codigo_elemento, observacion };
+    }
+  }
   const dup = adicion ? null : db.prepare("SELECT id FROM actividad_fuentes WHERE tenant_id = ? AND actividad_id = ? AND fuente_codigo = ? AND fuente_nombre = ? AND pep = ? AND id <> ? AND tipo <> 'adicion'")
     .get(ctx.tenant.id, a.id, d.fuente_codigo, d.fuente_nombre, d.pep, Number(fuenteId) || 0);
   if (dup) throw new ErrorUsuario('Esa fuente ya está registrada en la actividad. Si es más dinero de la misma fuente, regístrelo como adición.', 409);
