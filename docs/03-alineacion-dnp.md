@@ -89,6 +89,28 @@ Consecuencias para el modelo:
 - % avance financiero = obligaciones / apropiación vigente × 100.
 - % avance físico del proyecto = Σ (avance del indicador / meta vigente × peso), con peso del producto = costo de sus actividades / costo total del proyecto.
 
+### SAP PPM de la Gobernación: la misma estructura (capturas del 30-nov-2026)
+
+En SAP (Portafolio y Proyectos, `sappro-ci.valledelcauca.gov.co/nwbc`) cada proyecto de inversión ya está registrado con **la misma jerarquía** del módulo *Registro y actualización*:
+
+```
+Proyecto            «Fortalecimiento de los proyectos pedagógicos productivos…»
+ └─ Objetivo general «Fortalecer los proyectos pedagógicos productivos…»
+     └─ Objetivo específico «Promover la articulación interinstitucional…»
+         └─ Producto  «Servicio de articulación entre la educación…»
+             └─ Actividad (tarea) «Orientar a 32 Asociaciones de Futuros Agricultores-AFA-…»
+```
+
+Cada elemento (tarea) tiene: **Denominación** (cortada a 40 caracteres), **Número** de 20 dígitos (p. ej. `00000000000000043882`), **Tipo de tarea** («Clase de tarea Proy. Inv. VC»), **Descripción** (texto completo), **Nº de clasificación** (orden: `00030`, `00040`…), fechas (inicio y fin más temprano y más tardío), **Status** («Creado», …) y una carpeta de **Documentos** por vigencia: `POAI 2024 / 1 CARTA · 2 VERIFICACIÓN · 3 VIABILIDAD · 4 DOCUMENTO TÉCNICO · 5 PRESUPUESTO · 6 MGA · 7 ANEXOS`.
+
+Consecuencias para el banco:
+1. **Llave SAP en cada nivel.** Agregar `sap_numero` y `sap_clasificacion` al proyecto, al objetivo (cuando sea entidad propia, ver P1/P6), al producto y a la actividad. Con eso, el banco y SAP se reconocen elemento por elemento, y la ejecución por PEP (Z080) se cuelga de la actividad correcta sin emparejar por nombre.
+2. **Emparejar por la descripción, no por la denominación.** La denominación está cortada a 40 caracteres («Orientar a 32 Asociaciones de Futuros Ag»). El nombre largo está en *Descripción*, que es la que coincide con la MGA.
+3. **Objetivo general como nivel propio.** SAP lo trata como un nodo entre el proyecto y los objetivos específicos. Hoy el banco lo guarda como texto del proyecto, y los objetivos específicos como texto repetido en cada producto. Conviene una tabla `proyecto_objetivos (proyecto_id, tipo: general|especifico, padre_id, texto, orden, sap_numero)`, y que `proyecto_productos` apunte a su objetivo por id.
+4. **Importador de la estructura SAP.** Si desde SAP se puede exportar a Excel el árbol del proyecto (elemento, nivel, número, denominación, descripción, clasificación, status), un adaptador `sap-ppm-estructura` crearía o actualizaría la estructura completa con un solo archivo. **Hace falta una exportación de muestra.**
+5. **Carpetas de documentos = requisitos del trámite (P2).** Las 7 carpetas de SAP son exactamente la lista de requisitos de la radicación. El trámite del banco debería usar la misma numeración, para que lo revisado en el banco y lo archivado en SAP coincidan.
+6. **Status SAP ↔ estado del banco.** Mapear los status de SAP («Creado», «Liberado», «Cerrado técnicamente», etc.) a los estados del ciclo (P1), mostrarlos al lado del estado del banco y avisar si no coinciden.
+
 ### P1. Ciclo y estados del proyecto (alto impacto, esfuerzo bajo)
 
 **Hoy:** `ESTADOS = ['En formulación', 'Registrado', 'Viabilizado', 'Aprobado', 'En ejecución', 'Terminado']`, guardados como texto libre en `proyectos.estado` y sin historial propio. Además, el orden "Registrado → Viabilizado" contradice al DNP, para quien el registro **es** la consecuencia de la viabilidad.
