@@ -130,6 +130,40 @@ Plan de desarrollo ─► Proyectos (MGA/BPIN) ─► Plan indicativo ─► Pla
 | **Objeto del contrato / contrato** | Estatuto General de Contratación | ⚠️ La tabla `contratos` es un registro manual con enlace a SECOP. | Vincular el contrato a su línea del PAA y a su proceso, y heredar el objeto, el valor, el plazo y la fuente. |
 | **Seguimiento** | Decreto 1082 de 2015, art. 2.2.6.5.x (proyecto) y supervisión e interventoría (contrato) | ⚠️ Financiero sí; físico parcial. | P3, más el avance del contrato (informes de supervisión, pagos y actas), que alimenta el avance de la actividad y del producto. |
 
+### Estructura del plan y seguimiento por niveles
+
+El seguimiento debe poder leerse en cualquier nivel del plan de desarrollo, no solo por proyecto:
+
+```
+Línea estratégica
+ └─ Meta de resultado (indicador de resultado)
+     └─ Programa (programa presupuestal / sector)
+         └─ Subprograma            ← p. ej. «2401001 Construyendo y Mejorando la Educación» (PDD Valle)
+             └─ Meta de producto (indicador, línea base, meta cuatrienio, meta por vigencia)
+                 └─ Producto MGA (catálogo) ── Proyecto (BPIN) ── Actividad × fuente ── Línea PAA ── Contrato
+ ODS: etiqueta transversal (n:m) sobre la meta de resultado o de producto
+```
+
+**Hoy:** el Anexo 1, el PDT y el PDD se guardan como **filas planas** (`pdt_metas`, o el plan parseado del import), con la línea, el programa, la meta de resultado y el ODS repetidos en cada fila. El nivel **subprograma no se lee**, aunque el PDD del Valle lo usa (aparece en los documentos técnicos FO-M1-P1-29). La homologación une el producto del proyecto con la meta de producto por código de catálogo; esa parte está bien.
+
+**Propuesta:**
+- `plan_versiones (tenant, tipo: pdm|pdd|pdt, periodo, acto_aprobacion, vigente)`: los ajustes al plan crean una versión nueva y la anterior se conserva.
+- `plan_nodos (version_id, nivel: linea|meta_resultado|programa|subprograma|meta_producto, padre_id, codigo, nombre, indicador, unidad, linea_base, meta_cuatrienio, sentido: incremento|reduccion|mantenimiento, ponderacion, dependencia)`: un árbol en lugar de filas planas. Los importadores (`pdd.js`, `pdt.js` y el Anexo 1) arman el árbol a partir de los códigos.
+- `plan_nodo_metas (nodo_id, vigencia, meta, recursos_programados)`: es la misma información del **plan indicativo**, que deja de ser un informe aparte y se convierte en una vista de este árbol.
+- `plan_nodo_ods (nodo_id, ods, meta_ods)`.
+- `proyecto_productos.meta_key` pasa a ser `plan_nodo_id` (FK a la meta de producto).
+
+**Cómo se agrega el avance (todo calculado en código, nunca escrito a mano):**
+
+| Nivel | Avance físico | Avance financiero |
+|---|---|---|
+| Meta de producto | Ejecutado / meta de la vigencia (o del cuatrienio), según su `sentido`, con tope en 100 %. El ejecutado sale de `producto_avance` (P3) de los productos MGA homologados. | Σ obligaciones de las actividades × fuente de esos productos / Σ definitivo. |
+| Subprograma, programa, línea | Promedio ponderado de los hijos (ponderación del plan; si no hay, partes iguales o peso por recursos, configurable). | Suma de los hijos. |
+| Meta de resultado | **Su propio indicador de resultado**, reportado con su fuente (DANE, ministerio, ICFES, SIMAT, etc.). No se calcula sumando productos: así lo plantea la cadena de valor, donde los productos *contribuyen* al resultado pero no lo miden. Se muestra al lado el avance agregado de sus metas de producto como referencia. | Suma de los hijos. |
+| ODS | Vista filtrada: las mismas metas agrupadas por ODS. | Suma de lo marcado. |
+
+Con esto, un mismo tablero responde «¿cómo va la línea Educación?», «¿qué contratos están moviendo la meta X?» y «¿cuánto llevamos invertido en el ODS 4?», siempre con el corte mensual y el visto bueno ya existentes. Además, deja preparada la información para la **medición de eficacia del plan de desarrollo** que hace el DNP.
+
 ### Modelo de datos sugerido para el tramo contractual
 
 ```
@@ -182,7 +216,7 @@ Hoy, «Formulación IA» solo enlaza a AuroraApp e importa el XML de la MGA. La 
 1. **P1 + P6**: estados, fases, historial y limpieza. Es la base de todo lo demás.
 2. **P2**: trámites y lista de requisitos, que reemplaza la hoja de revisión documental.
 3. **P3**: metas por vigencia, avance físico y línea base. Con esto, el seguimiento queda completo según el decreto.
-4. **Plan indicativo** (§4), que se apoya en P3.
+4. **Árbol del plan** (línea → meta de resultado → programa → subprograma → meta de producto, con ODS) y **plan indicativo** como vista de ese árbol (§4). Se apoya en P3.
 5. **PAA** vinculado a actividad × fuente, con exportación a SECOP II.
 6. **Procesos de contratación y documentos precontractuales**, primero sin IA (plantillas y flujo de aprobación) y **después** con el asistente de IA (§5).
 7. **P5**: catálogos (y el código UNSPSC para el PAA).
