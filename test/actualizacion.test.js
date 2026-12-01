@@ -92,6 +92,9 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
     assert.equal(aa.ficha.numeroTarea, '00000000000000043882');
     assert.equal(aa.ficha.ccpet, '2320202009');
+    // Elemento PEP de la actividad: sugerido (PI + producto + orden) y editable; pasa a sus fuentes sin PEP
+    assert.match(aa.pepSugerido, /^PI-\d{4}-\d{4}\.P\d{2}\.\d{2}$/);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { pep: 'PI32-102500/1/2/01' })).statusCode, 200);
     assert.equal(aa.ficha.politicaPublica, 'SI');
     assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fuente']);
 

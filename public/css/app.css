@@ -194,7 +194,7 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 .campos.fondo{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:8px}
 @media (max-width:640px){.campo.ancho{grid-column:span 1}.acbloque.act{margin-left:8px}}
 /* Pestaña financiera compacta: producto · actividad · valor · fuente */
-.fingrid{display:grid;grid-template-columns:minmax(240px,1fr) 135px 105px 125px 60px 100px;gap:8px;align-items:start;margin-top:6px}
+.fingrid{display:grid;grid-template-columns:minmax(230px,1fr) 128px 98px 178px 56px 100px;gap:8px;align-items:start;margin-top:6px}
 .fingrid .v{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--surface);font-size:13.5px;min-height:34px;overflow-wrap:anywhere}
 .fingrid .v.n{text-align:right;font-variant-numeric:tabular-nums}
 .fingrid .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}

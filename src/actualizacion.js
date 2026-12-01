@@ -23,7 +23,7 @@ const ETAPAS = ['Preinversión', 'Inversión', 'Operación'];
 export const CAMPOS_TAREA = {
   numeroTarea: ['sap_numero', 20], clasificacion: ['sap_clasificacion', 10], estadoTarea: ['sap_status', 40],
   fechaInicio: ['fecha_inicio', 10], fechaFin: ['fecha_fin', 10],
-  ccpet: ['ccpet', 40], politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
+  pep: ['pep', 60], ccpet: ['ccpet', 40], politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
   pasivoExigible: ['pasivo_exigible', 60], gastoSocial: ['gasto_social', 60], presupuestoParticipativo: ['presupuesto_participativo', 60],
   tipoInversion: ['tipo_inversion', 60], trazador01: ['trazador_01', 120], trazador02: ['trazador_02', 120], trazador03: ['trazador_03', 120],
   trazador04: ['trazador_04', 120], trazador05: ['trazador_05', 120],
@@ -138,6 +138,13 @@ export function vista(db, ctx, id, vigenciaPedida) {
     return { ...d, cuadra: Math.abs(d.definitivo || 0) < 1 && Math.abs(d.obligaciones || 0) < 1 };
   };
   const metasVig = new Map(db.prepare('SELECT m.producto_id AS p, m.meta FROM producto_metas m JOIN proyecto_productos x ON x.id = m.producto_id WHERE x.proyecto_id = ? AND m.vigencia = ?').all(p.id, vigencia).map((r) => [r.p, r.meta]));
+  // Elemento PEP sugerido: PI del proyecto (año de registro y consecutivo) + número del producto + orden de la actividad en su producto
+  const basePi = p.codigo_banco || p.codigo_pi || (p.bpin ? 'BP-' + p.bpin : 'BP-' + p.id);
+  const pepSugerido = (x, a) => basePi + '.' + (x.codigo_catalogo || 'P' + String(prods.indexOf(x) + 1).padStart(2, '0')) + '.' + String(acts.filter((y) => y.producto_id === x.id).indexOf(a) + 1).padStart(2, '0');
+  // Lista desplegable de CCPET: los códigos que ya existen en la entidad (presupuestos cargados y actividades)
+  const catalogoCcpet = db.prepare(`SELECT codigo, MAX(nombre) AS nombre FROM (
+      SELECT ccpet_codigo AS codigo, ccpet_nombre AS nombre FROM actividad_fuentes WHERE tenant_id = ? AND ccpet_codigo <> ''
+      UNION ALL SELECT ccpet, '' FROM proyecto_actividades WHERE tenant_id = ? AND ccpet <> '') GROUP BY codigo ORDER BY codigo`).all(ctx.tenant.id, ctx.tenant.id);
   const grupos = new Map();   // objetivo específico (texto) → productos, en el orden en que aparecen
   for (const x of prods) {
     const k = txt(x.objetivo_especifico, LARGO.objetivoEspecifico);
@@ -145,7 +152,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
     const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
       id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0,
       ficha: Object.fromEntries(Object.entries(CAMPOS_TAREA).map(([k, [col]]) => [k, a[col] || ''])),
-      vigencia: a.vigencia || null,
+      vigencia: a.vigencia || null, pepSugerido: pepSugerido(x, a),
       vigencias: a.vigencia ? [a.vigencia] : [...(vigsAct.get(a.id) || [])].sort(),
       enVigencia: a.vigencia ? a.vigencia === vigencia : (!vigsAct.has(a.id) || vigsAct.get(a.id).has(vigencia)),
       // Campos que faltan para tener la tarea completa en el sistema financiero (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
@@ -171,7 +178,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
       sector: p.sector, territorio: p.territorio, responsable: p.responsable, pobAfectada: p.pob_afectada, pobObjetivo: p.pob_objetivo,
       arbol: (() => { try { return p.arbol_json ? JSON.parse(p.arbol_json) : null; } catch { return null; } })(),
       costoTotal: p.costo_total, costoActividades: costo, actualizadoEn: p.actualizado_en },
-    objetivos, etapas: ETAPAS, camposTarea: Object.keys(CAMPOS_TAREA), vigencia, vigencias: cuatrienio(vigencia),
+    objetivos, etapas: ETAPAS, camposTarea: Object.keys(CAMPOS_TAREA), catalogoCcpet, vigencia, vigencias: cuatrienio(vigencia),
     definitivo: objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.definitivo, 0), 0),
     resumen: { objetivos: objetivos.filter((o) => o.texto).length, productos: prods.length, actividades: acts.length,
       productosSinActividades: objetivos.flatMap((o) => o.productos).filter((x) => !x.actividades.length).length,
@@ -300,7 +307,11 @@ export function editarActividad(db, ctx, id, aid, body) {
     const destino = producto(db, p, body.productoId);   // mover la actividad a otro producto del mismo proyecto
     d.producto_id = [a.producto_id, destino.id];
   }
-  if (Object.keys(d).length) tx(db, () => { actualizar(db, 'proyecto_actividades', a.id, d); tocar(db, ctx, p); });
+  if (Object.keys(d).length) tx(db, () => {
+    actualizar(db, 'proyecto_actividades', a.id, d);
+    if (d.pep && d.pep[1]) db.prepare("UPDATE actividad_fuentes SET pep = ? WHERE actividad_id = ? AND pep = ''").run(d.pep[1], a.id);
+    tocar(db, ctx, p);
+  });
   return { proyectoId: p.id, id: a.id, cambios: d };
 }
 export function quitarActividad(db, ctx, id, aid) {

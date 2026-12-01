@@ -977,6 +977,7 @@
         '<div class="campos">' + cuadro('Actividad', esc(a.nombre), { ancho: true }) + cuadro('Vigencia', a.vigencias.length ? a.vigencias.join(', ') : '', { falta: !a.vigencias.length }) +
           cuadro('Etapa', esc(a.etapa || '')) + cuadro('Costo actividad', money(a.costo), { num: true, falta: falta('Costo actividad') }) +
           cuadro('Fuentes (' + AC.vig + ')', a.fuentes.length ? a.fuentes.map((f) => esc(f.nombre || f.codigo)).join(' · ') : '', { ancho: true, falta: falta('Fuente') }) +
+          cuadro('Elemento PEP', F.pep ? esc(F.pep) : '<span class="mut">' + esc(a.pepSugerido) + ' (sugerido)</span>') +
           cuadro('Tipo de gasto CCPET', esc(F.ccpet || ''), { falta: falta('Tipo de gasto CCPET') }) +
           cuadro('Política pública línea estratégica', esc(F.politicaPublica || ''), { falta: falta('Política pública línea estratégica') }) + cuadro('Gasto FBK/GO', esc(F.tipoGasto || ''), { falta: falta('Gasto FBK/GO') }) +
           cuadro('Gasto social', esc(F.gastoSocial || ''), { falta: falta('Gasto social') }) + cuadro('Tipo', esc(F.tipoInversion || '')) +
@@ -1018,9 +1019,10 @@
             '<div class="campo"><label>Meta a alcanzar en ' + AC.vig + '</label><div class="v n' + (x.metaVigencia == null ? ' falta' : '') + '">' + metaVig + '</div></div>' +
             '<div class="campo"><label>Subtotal ' + AC.vig + '</label><div class="v n"><b>' + money(sub) + '</b></div></div></div>' +
             '<span class="small mut">' + filas.length + ' actividad(es) · clic para desplegar</span></summary>' +
-          '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>CCPET</label><label>Vigencia</label><span></span></div>' +
+          '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>Elemento PEP</label><label>Vigencia</label><span></span></div>' +
           (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(descripcion(a, f)) +
-            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) + celda(esc(f.ccpet || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>' + celda('')) + celda(String(a.vigencia || AC.vig)) +
+            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') +
+            celda((a.ficha && a.ficha.pep) ? esc(a.ficha.pep) : '<span class="mut">' + esc(a.pepSugerido) + '</span>') + celda(String(a.vigencia || AC.vig)) +
             '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') + '</div></div>').join('')
             : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
           (ed ? '<div class="row" style="margin-top:8px">' + btn('act-nueva', '+ Actividad', { pid: x.id }) + '</div>' : '') + '</details>';
@@ -1095,7 +1097,8 @@
     const objDe = (n) => V.objetivos.find((o) => o.n === Number(n));
     const campo = (c) => '<label style="display:grid;gap:4px;align-content:start">' + esc(c.l) + (c.tipo === 'area' ? '<textarea name="' + c.k + '" rows="3"' + (c.max ? ' maxlength="' + c.max + '"' : '') + '>' + esc(c.v ?? '') + '</textarea>'
       : c.tipo === 'select' ? '<select name="' + c.k + '">' + c.op.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(c.v ?? '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>'
-      : '<input type="text" name="' + c.k + '" value="' + esc(c.v ?? '') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.num ? ' inputmode="decimal"' : '') + '>') + (c.ayuda ? '<span class="small mut">' + c.ayuda + '</span>' : '') + '</label>';
+      : '<input type="text" name="' + c.k + '" value="' + esc(c.v ?? '') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.num ? ' inputmode="decimal"' : '') + (c.lista ? ' list="dl-' + c.k + '" autocomplete="off"' : '') + '>' +
+        (c.lista ? '<datalist id="dl-' + c.k + '">' + c.lista.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1] || '') + '</option>').join('') + '</datalist>' : '')) + (c.ayuda ? '<span class="small mut">' + c.ayuda + '</span>' : '') + '</label>';
     // Formulario en línea, debajo de la fila o del bloque que lo abrió
     function formulario(ancla, titulo, campos, guardar) {
       document.querySelectorAll('.acform').forEach((x) => x.remove());
@@ -1124,7 +1127,8 @@
     ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
     // Campos de la ficha de la actividad («Datos Plan de Desarrollo» y datos básicos de la tarea)
     const camposTarea = (S) => [
-      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, ayuda: 'Ej.: 2320202009' },
+      { k: 'pep', l: 'Elemento PEP', v: S.pep || S._pepSugerido || '', max: 60, ayuda: 'PI del proyecto + número del producto + orden de la actividad. Se puede reemplazar por el del sistema financiero.' },
+      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, lista: (V.catalogoCcpet || []).map((c) => [c.codigo, c.nombre]), ayuda: 'Elija de la lista o escriba el código' },
       { k: 'politicaPublica', l: 'Política pública línea estratégica', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: S.politicaPublica },
       { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
       { k: 'gastoSocial', l: 'Gasto social', v: S.gastoSocial, max: 60 },
@@ -1139,8 +1143,6 @@
     const camposFuente = (f) => [
       { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
       { k: 'codigo', l: 'Código de la fuente', v: f && f.codigo, max: 60 },
-      { k: 'pep', l: 'Elemento PEP', v: f && f.pep, max: 120, ayuda: 'Con PEP + fondo, la ejecución presupuestal llena los meses sola' },
-      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: f && f.ccpet, max: 40, ayuda: 'Ej.: 2.3.2.02.02.009' },
       { k: 'definitivo', l: 'Valor definitivo ' + AC.vig, v: f && f.definitivo != null ? Math.round(f.definitivo).toLocaleString('es-CO') : '', num: true },
     ];
 
@@ -1165,7 +1167,7 @@
           case 'act-nueva': return formulario(fila, 'Nueva actividad (vigencia ' + AC.vig + ')', [{ k: 'nombre', l: 'Actividad (descripción completa)', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo actividad', num: true }].concat(camposTarea({})),
             (d) => post(base + '/productos/' + ds.pid + '/actividades', { ...d, costo: pesosIn(d.costo), vigencia: AC.vig }));
           case 'act-editar': { const a = actDe(ds.aid); return formulario(fila, 'Actividad', [{ k: 'nombre', l: 'Actividad (descripción completa)', v: a.nombre, max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: a.etapa },
-            { k: 'costo', l: 'Costo actividad', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }].concat(camposTarea(a.ficha || {})),
+            { k: 'costo', l: 'Costo actividad', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }].concat(camposTarea({ ...(a.ficha || {}), _pepSugerido: a.pepSugerido })),
             (d) => post(base + '/actividades/' + a.id, { ...d, costo: pesosIn(d.costo) })); }
           case 'act-quitar': { const a = actDe(ds.aid); if (!confirm('¿Quitar la actividad «' + a.nombre + '»? Queda en la auditoría.')) return;
             await post(base + '/actividades/' + a.id + '/quitar'); return acDetalle(); }

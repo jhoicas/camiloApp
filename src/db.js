@@ -417,7 +417,9 @@ export function openDb(file) {
     // Vigencia de la actividad (como la tarea en SAP). NULL = actividad anterior a este campo: vale para las vigencias en que tenga valor
     ['proyecto_actividades', 'vigencia', 'INTEGER'], ['proyecto_actividades', 'origen_actividad_id', 'INTEGER'],
     // Adición: más dinero para una misma actividad (de otra fuente o de la misma), con su explicación
-    ['actividad_fuentes', 'tipo', "TEXT NOT NULL DEFAULT 'inicial'"], ['actividad_fuentes', 'observacion', "TEXT NOT NULL DEFAULT ''"]]) {
+    ['actividad_fuentes', 'tipo', "TEXT NOT NULL DEFAULT 'inicial'"], ['actividad_fuentes', 'observacion', "TEXT NOT NULL DEFAULT ''"],
+    // Elemento PEP de la actividad: PI del proyecto + número del producto + orden de la actividad (o el que asigne el sistema financiero)
+    ['proyecto_actividades', 'pep', "TEXT NOT NULL DEFAULT ''"]]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
   }
   if (!pc.includes('codigo_catalogo')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT ''");
