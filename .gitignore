@@ -13,3 +13,4 @@ demo/
 .env.*
 # XML de la MGA: pueden traer datos reales y documentos de formuladores
 *.xml
+SECOP/

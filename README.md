@@ -6,6 +6,7 @@ Esqueleto funcional del producto comercial derivado del prototipo `prototype/ban
 - `docs/02-precios-y-paquetes.md`: borrador de precios por categoría municipal.
 - `docs/04-dimensionamiento.md`: tamaño del sistema para vender a muchas entidades (escenarios piloto, regional y nacional) y hoja de ruta técnica.
 - `docs/05-costos-construccion-y-venta.md`: cómo construimos juntos, presupuesto del año 1 (crear, operar, vender) y costo de venta por cliente.
+- `docs/06-contratacion-ia-y-modulos.md`: cerebro general de contratación con IA, manual de contratación de cada entidad, datos de SECOP (`scripts/secop-descargar.js`) y venta por módulos.
 - `docs/03-alineacion-dnp.md`: contraste con la metodología del DNP (ciclo, cadena de valor, MGA, PIIP) y backlog priorizado.
 - `prototype/`: prototipo de una página (`banco-proyectos.html`, fuente del núcleo compartido) y páginas de apoyo (guías y simuladores de reporte de avance, seguimiento PIIP).
 
