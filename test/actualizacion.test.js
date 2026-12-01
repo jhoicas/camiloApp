@@ -92,8 +92,7 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
     assert.equal(aa.ficha.numeroTarea, '00000000000000043882');
     assert.equal(aa.ficha.ccpet, '2320202009');
-    // Elemento PEP de la actividad: sugerido (PI + producto + orden) y editable; pasa a sus fuentes sin PEP
-    assert.match(aa.pepSugerido, /^PI-\d{4}-\d{4}\.P\d{2}\.\d{2}$/);
+    // Elemento PEP de la actividad: editable; pasa a sus fuentes sin PEP
     assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { pep: 'PI32-102500/1/2/01' })).statusCode, 200);
     assert.equal(aa.ficha.politicaPublica, 'SI');
     assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fuente']);
@@ -347,5 +346,26 @@ test('carga masiva de documentos: carpeta, proyecto (PI) y vigencia salen del no
     assert.equal(L27.carpetas[0].documentos.length, 1);
     assert.equal(L27.carpetas[1].documentos.length, 1);
     assert.match(j.resultados.find((x) => x.archivo.startsWith('6')).error, /999999/);
+  } finally { await fin(); }
+});
+
+test('elemento PEP: aparece al aprobar el registro (PI + número del producto + orden de la actividad)', async () => {
+  const { sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    let v = (await fo.get('/api/actualizacion/' + p.id)).json();
+    assert.equal(v.registroAprobado, false);
+    assert.ok(v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).every((a) => !a.ficha.pep));
+    const vi = await sesion('viabilizador@demo.test');
+    const r = await vi.post('/api/proyectos/' + p.id + '/vobo', { tipo: 'registro', decision: 'aprobado' });
+    assert.equal(r.statusCode, 200, r.body);
+    v = (await fo.get('/api/actualizacion/' + p.id)).json();
+    assert.equal(v.registroAprobado, true);
+    const x = v.objetivos[0].productos[0];
+    assert.equal(x.actividades[0].ficha.pep, v.proyecto.codigoBanco + '.' + x.codigoCatalogo + '.01');
+    // El visto bueno del registro sigue aprobado: asignar el PEP no reabre la revisión
+    const f = (await fo.get('/api/proyectos/' + p.id)).json();
+    assert.equal(f.vobo.registro.estado, 'aprobado');
   } finally { await fin(); }
 });

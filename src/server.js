@@ -291,6 +291,8 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
   });
   app.post('/api/proyectos/:id/vobo', { preHandler: requiere({ permiso: 'vobo.dar' }) }, async (req) => {
     const r = PR.darVobo(db, req.ctx, req.params.id, req.body);
+    // Al aprobar el registro se asigna el elemento PEP a las actividades que aún no lo tienen
+    if (r.tipo === 'registro' && r.decision === 'aprobado') r.pep = ACT.asignarPep(db, req.ctx.tenant.id, req.params.id);
     A(req, 'vobo.' + r.decision, req.params.id, r);
     return PR.ficha(db, req.ctx, req.params.id).vobo;
   });

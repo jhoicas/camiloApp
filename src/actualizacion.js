@@ -188,6 +188,7 @@ export function vista(db, ctx, id, vigenciaPedida) {
         return { periodo: piipPer ? piipPer.periodo : null, conPiip: L.filter((a) => a.comparativo).length, conDiferencias: L.filter((a) => a.comparativo && !a.comparativo.cuadra).length,
           sinPiip: L.filter((a) => !a.piip).length }; })() },
     editable: puedeEditar(ctx, p), fuentesEditables: puedeEjecucion(ctx, p), homologable: puedeHomologar(ctx, p),
+    registroAprobado: !!db.prepare("SELECT 1 FROM vobos WHERE proyecto_id = ? AND tipo = 'registro' AND decision = 'aprobado' LIMIT 1").get(p.id),
     planCargado: !!(anexo.metas || []).length,
     // Opciones para homologar: todas las metas del plan vigente (las del mismo código de producto se ordenan primero en la pantalla)
     metasPlan: puedeHomologar(ctx, p) ? (anexo.metas || []).map((m) => ({ key: m.k, codigoProducto: m.c, texto: m.m, linea: m.l, lineaNombre: (anexo.lineas || {})[m.l] || '', indicador: m.i })) : [],
@@ -421,4 +422,29 @@ export function fijarMetaVigencia(db, ctx, id, pid, body) {
     tocar(db, ctx, p);
   });
   return { proyectoId: p.id, id: x.id, producto: x.nombre, vigencia: vig, antes: antes ? antes.meta : null, despues: meta };
+}
+
+// ---- Elemento PEP: se asigna al aprobar el registro del proyecto (visto bueno del registro) ----
+// PI del proyecto (año de registro + consecutivo) + número del producto + orden de la actividad en su producto.
+// Solo llena las actividades que aún no tienen PEP (el que ya tengan, p. ej. el del sistema financiero, se respeta)
+// y lo pasa a sus fuentes sin PEP. No toca la fecha de actualización del proyecto (no reabre el visto bueno).
+export function asignarPep(db, tenantId, proyectoId) {
+  const p = db.prepare('SELECT * FROM proyectos WHERE id = ? AND tenant_id = ?').get(Number(proyectoId), tenantId);
+  if (!p) return { asignados: 0 };
+  const base = p.codigo_banco || p.codigo_pi || (p.bpin ? 'BP-' + p.bpin : 'BP-' + p.id);
+  const prods = db.prepare('SELECT * FROM proyecto_productos WHERE proyecto_id = ? ORDER BY en_mga DESC, orden, id').all(p.id);
+  let n = 0;
+  tx(db, () => {
+    prods.forEach((x, i) => {
+      const acts = db.prepare('SELECT id, pep FROM proyecto_actividades WHERE producto_id = ? ORDER BY en_mga DESC, orden, id').all(x.id);
+      acts.forEach((a, j) => {
+        if (a.pep) return;
+        const pep = base + '.' + (x.codigo_catalogo || 'P' + String(i + 1).padStart(2, '0')) + '.' + String(j + 1).padStart(2, '0');
+        db.prepare('UPDATE proyecto_actividades SET pep = ? WHERE id = ?').run(pep, a.id);
+        db.prepare("UPDATE actividad_fuentes SET pep = ? WHERE actividad_id = ? AND pep = ''").run(pep, a.id);
+        n++;
+      });
+    });
+  });
+  return { asignados: n };
 }

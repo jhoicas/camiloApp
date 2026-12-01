@@ -949,40 +949,7 @@
       (valor == null || valor === '' ? '<span class="mut">' + (opt.falta ? 'Por completar' : '—') + '</span>' : valor) + '</div></div>';
     const numero = (n) => n == null ? '' : Number(n).toLocaleString('es-CO');
     const NA = (v) => v && !/^(no aplica|n\/a)$/i.test(v);
-    // Producto (meta del proyecto) y, a su lado, la meta del plan de desarrollo que homologa
-    const bloqueProducto = (x) => {
-      const m = x.metaPlan;
-      const metaPlan = m ? (m.codigoProducto ? esc(m.codigoProducto) + ' <span class="pill' + (m.coincideCatalogo ? ' ok">✓' : ' warn">≠') + '</span> ' : '') + esc(m.texto || m.transcripcion) + (m.enPlanVigente ? '' : ' <span class="pill bad">Ya no está en el plan</span>')
-        : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '');
-      return '<div class="acbloque prod" data-ancla><div class="row spread"><span class="lab">Producto</span><div class="row">' +
-        (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
-        (V.homologable && V.planCargado ? btn('homologar', m ? 'Cambiar meta del plan' : 'Homologar', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div></div>' +
-        '<div class="campos">' + cuadro('Número del producto', esc(x.codigoCatalogo || ''), { falta: !x.codigoCatalogo }) + cuadro('Producto', esc(x.nombre), { ancho: true }) +
-          cuadro('Meta total', numero(x.meta) + ' ' + esc(x.unidad || ''), { num: true, falta: !(x.meta > 0) }) + cuadro('Meta a alcanzar en ' + AC.vig, numero(x.metaVigencia), { num: true, falta: x.metaVigencia == null }) +
-          '<div class="campo" style="grid-column:1/-1"><label>Meta del plan de desarrollo que homologa</label><div class="v' + (m ? '' : ' falta') + '">' + metaPlan + '</div></div></div></div>';
-    };
-    // Actividad: cada dato en su cuadro; debajo, una fila de cuadros por fondo (la actividad se repite por cada fuente)
-    const bloqueActividad = (x, a) => {
-      const F = a.ficha || {}, falta = (t) => a.faltantes.includes(t);
-      const GASTO = { FBK: 'Formación bruta de capital', GO: 'Gasto operativo' };
-      return '<div class="acbloque act" data-ancla><div class="row spread"><span class="lab">Actividad' + (a.enMga ? '' : ' · creada en el banco') + '</span><div class="row">' +
-        (a.faltantes.length ? '<span class="pill warn" title="' + esc(a.faltantes.join(', ')) + '">' + a.faltantes.length + ' por completar</span>' : '<span class="pill ok">Completa</span>') +
-        (ed ? btn('act-editar', 'Editar actividad', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + '</div></div>' +
-        '<div class="campos">' + cuadro('Actividad', esc(a.nombre), { ancho: true }) + cuadro('Vigencia', a.vigencias.length ? a.vigencias.join(', ') : '', { falta: !a.vigencias.length }) +
-          cuadro('Costo actividad', money(a.costo), { num: true, falta: falta('Costo actividad') }) +
-          cuadro('Fuentes (' + AC.vig + ')', a.fuentes.length ? a.fuentes.map((f) => esc(f.nombre || f.codigo)).join(' · ') : '', { ancho: true, falta: falta('Fuente') }) +
-          cuadro('Elemento PEP', F.pep ? esc(F.pep) : '<span class="mut">' + esc(a.pepSugerido) + ' (sugerido)</span>') +
-          cuadro('Tipo de gasto CCPET', esc(F.ccpet || ''), { falta: falta('Tipo de gasto CCPET') }) +
-          cuadro('Gasto social', esc(F.gastoSocial || ''), { falta: falta('Gasto social') }) +
-          cuadro('Gasto FBK/GO', F.tipoGasto ? esc(GASTO[F.tipoGasto] || F.tipoGasto) : '', { falta: falta('Gasto FBK/GO') }) + '</div></div>';
-    };
     const visibles = (x) => x.actividades.filter((a) => AC.todas || a.enVigencia);
-    const bloqueObjetivo = (o) => '<section class="card" data-ancla><div class="row spread"><div style="flex:1"><span class="lab">Objetivo específico ' + o.n + '</span><div class="campos" style="margin-top:4px">' +
-        cuadro('Objetivo específico', o.texto ? esc(o.texto) : '', { ancho: true, falta: !o.texto }) + '</div></div>' +
-      (ed ? '<div class="row">' + btn('obj-editar', o.texto ? 'Editar' : 'Asignar objetivo', { obj: o.n }) + btn('prod-nuevo', '+ Producto', { obj: o.n }) + '</div>' : '') + '</div>' +
-      o.productos.map((x) => { const vis = visibles(x), ocultas = x.actividades.length - vis.length;
-        return bloqueProducto(x) + (vis.length ? vis.map((a) => bloqueActividad(x, a)).join('') : '<p class="small mut" style="margin-left:24px">' + (x.actividades.length ? 'Este producto no tiene actividades en la vigencia ' + AC.vig + '.' : 'Este producto aún no tiene actividades.') + '</p>') +
-          (ocultas ? '<p class="small mut" style="margin-left:24px">' + ocultas + ' actividad(es) de otras vigencias ocultas.</p>' : ''); }).join('') + '</section>';
     // Pestaña financiera, compacta: el producto arriba con su número y, debajo, una fila por actividad × fuente
     // (la actividad se repite si cambia la fuente): descripción de la actividad · valor · fuente con nombre y número
     const filasFin = () => {
@@ -1009,22 +976,29 @@
             '<div class="campo"><label>Meta a alcanzar en ' + AC.vig + '</label><div class="v n' + (x.metaVigencia == null ? ' falta' : '') + '">' + metaVig + '</div></div>' +
             '<div class="campo"><label>Subtotal ' + AC.vig + '</label><div class="v n"><b>' + money(sub) + '</b></div></div></div>' +
             '<span class="small mut">' + filas.length + ' actividad(es) · clic para desplegar</span></summary>' +
-          '<div class="fingrid fincab"><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>Elemento PEP</label><label>Vigencia</label><span></span></div>' +
-          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(descripcion(a, f)) +
-            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') +
-            celda((a.ficha && a.ficha.pep) ? esc(a.ficha.pep) : '<span class="mut">' + esc(a.pepSugerido) + '</span>') + celda(String(a.vigencia || AC.vig)) +
-            '<div class="row">' + (fed ? (f ? btn('fte-editar', 'Editar', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') + '</div></div>').join('')
+          '<div data-ancla><div class="row" style="margin-top:8px">' + (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
+            (V.homologable && V.planCargado ? btn('homologar', x.metaPlan ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar producto', { pid: x.id }) : '') + '</div>' +
+          '<div class="campos" style="margin-top:8px"><div class="campo" style="grid-column:1/-1"><label>Meta del plan de desarrollo que homologa</label><div class="v' + (x.metaPlan ? '' : ' falta') + '">' +
+            (x.metaPlan ? (x.metaPlan.codigoProducto ? esc(x.metaPlan.codigoProducto) + ' <span class="pill' + (x.metaPlan.coincideCatalogo ? ' ok">✓' : ' warn">≠') + '</span> ' : '') + esc(x.metaPlan.texto || x.metaPlan.transcripcion)
+              : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '')) + '</div></div></div></div>' +
+          '<div class="fingrid fincab"><label>Elemento PEP</label><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>Vigencia</label><span></span></div>' +
+          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda((a.ficha && a.ficha.pep) ? esc(a.ficha.pep) : '<span class="mut small">Al aprobar el registro</span>') + celda(descripcion(a, f)) +
+            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') + celda(String(a.vigencia || AC.vig)) +
+            '<div class="row">' + (ed ? btn('act-editar', 'Actividad', { aid: a.id, pid: x.id }) : '') + (fed ? (f ? btn('fte-editar', 'Valor', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') +
+              (ed && a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') + '</div></div>').join('')
             : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
-          (ed ? '<div class="row" style="margin-top:8px">' + btn('act-nueva', '+ Actividad', { pid: x.id }) + '</div>' : '') + '</details>';
+          '</details>';
       };
       // Estructura del marco lógico: proyecto → objetivo general → cada objetivo específico → sus productos (con número) → actividades.
       // Si un objetivo específico no está registrado, igual se conserva el nivel en la estructura.
       const objetivos = V.objetivos.map((o) => '<details class="finobj" open><summary><div class="campo"><label>Objetivo específico ' + o.n + ' · ' + o.productos.length + ' producto(s)</label><div class="v' + (o.texto ? '' : ' falta') + '">' +
-          (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></summary>' + o.productos.map(producto).join('') + '</details>').join('');
+          (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></summary>' +
+          (ed ? '<div class="row" data-ancla style="margin-top:6px">' + btn('obj-editar', o.texto ? 'Editar objetivo' : 'Asignar objetivo', { obj: o.n }) + btn('prod-nuevo', '+ Producto', { obj: o.n }) + '</div>' : '') +
+          o.productos.map(producto).join('') + '</details>').join('');
       return '<section class="card"><div class="campos"><div class="campo"><label>Vigencia</label><select class="acvig" style="font-weight:700">' + V.vigencias.map((v) => '<option' + (v === AC.vig ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
           '<div class="campo" style="grid-column:2/-1"><label>Nombre del proyecto</label><div class="v"><b>' + esc(P.nombre) + '</b></div></div>' +
           '<div class="campo" style="grid-column:1/-1"><label>Objetivo general</label><div class="v' + (P.objetivo ? '' : ' falta') + '">' + (P.objetivo ? esc(P.objetivo) : 'Por completar') + '</div></div></div>' +
-        objetivos + '<div class="fingrid fintot" style="margin-top:14px"><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><div></div><span></span></div></section>';
+        objetivos + (ed ? '<div class="row" data-ancla style="margin-top:12px">' + btn('obj-nuevo', '+ Objetivo específico (con su primer producto)', {}, 'pri') + '</div>' : '') + '<div class="fingrid fintot" style="margin-top:14px"><div></div><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><span></span></div></section>';
     };
     // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
     const A = P.arbol || null;
@@ -1040,7 +1014,8 @@
       '<section class="card"><span class="lab">Problema, causas y efectos</span><div class="campos" style="margin-top:4px">' + cuadro('Problema central', A && A.problema ? esc(A.problema) : '', { ancho: true, falta: !(A && A.problema) }) +
         (A && A.descripcion ? cuadro('Descripción de la situación', esc(A.descripcion), { ancho: true }) : '') + '</div>' +
         (A ? listaCausas(A.causas, 'Causa directa') + listaCausas(A.efectos, 'Efecto directo') : '<p class="small mut">Aún no se ha registrado el árbol de problemas (se carga con el XML de la MGA o en la ficha del proyecto).</p>') + '</section>';
-    const TABS_AC = [['resumen', 'Resumen del proyecto'], ['cadena', 'Objetivos y actividades'], ['financiero', 'Financiero'], ['documentos', 'Documentos']];
+    const TABS_AC = [['resumen', 'Resumen del proyecto'], ['financiero', 'Financiero'], ['documentos', 'Documentos']];
+    if (!TABS_AC.some((t) => t[0] === AC.tab)) AC.tab = 'resumen';
     const barraVig = '<div class="row">' + (ed ? btn('radicar', 'Radicación inicial ' + (AC.vig + 1) + ': crear las actividades de la nueva vigencia', {}, 'pri') : '') +
         '<label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" class="actodas"' + (AC.todas ? ' checked' : '') + '> Mostrar actividades de todas las vigencias</label>' +
         '<span class="small mut">Cada actividad pertenece a una vigencia (la del valor definitivo o la ejecución). Se muestra la vigencia ' + AC.vig + ' del selector de la barra lateral.</span></div>';
@@ -1054,12 +1029,7 @@
       (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
       '<div class="tabs" role="tablist" style="margin-top:12px">' + TABS_AC.map(([k, t]) => '<button type="button" class="tab" role="tab" data-actab="' + k + '" aria-selected="' + (AC.tab === k) + '">' + esc(t) + '</button>').join('') + '</div>' +
       '<div data-panel="resumen"' + (AC.tab === 'resumen' ? '' : ' hidden') + '>' + resumen + '</div>' +
-      '<div data-panel="cadena"' + (AC.tab === 'cadena' ? '' : ' hidden') + '>' + barraVig +
-        '<section class="card"><span class="lab">Marco lógico</span><div class="campos" style="margin-top:4px">' + cuadro('Nombre del proyecto', esc(P.nombre), { ancho: true }) +
-        cuadro('Objetivo general', P.objetivo ? esc(P.objetivo) : '', { ancho: true, falta: !P.objetivo }) + '</div></section>' +
-        V.objetivos.map(bloqueObjetivo).join('') +
-        (ed ? '<div class="row">' + btn('obj-nuevo', '+ Objetivo específico (con su primer producto)', {}, 'pri') + '</div>' : '') + '</div>' +
-      '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig.replace(/<button[^]*?<\/button>/, '') + '<p class="small mut">Una fila por actividad y fuente: si la fuente cambia, la actividad se repite. Compromisos, obligaciones y pagos están en Ejecución vs PIIP.</p>' +
+      '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig + '<p class="small mut">Una fila por actividad y fuente: si la fuente cambia, la actividad se repite. Compromisos, obligaciones y pagos están en Ejecución vs PIIP.</p>' +
         filasFin() + '</div>' +
       '<div data-panel="documentos"' + (AC.tab === 'documentos' ? '' : ' hidden') + '><section class="card" id="acdocs"></section></div>' +
       '<p class="help small">Las cargas de <b>presupuesto detallado</b> (FO-M1-P1-24), <b>ejecución presupuestal</b> (Z080, egresos por rubro) y el <b>XML de la MGA</b> actualizan esta estructura solas. Lo registrado aquí queda en la auditoría y reabre el visto bueno del registro.</p>';
@@ -1116,7 +1086,7 @@
     ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
     // Campos de la ficha de la actividad («Datos Plan de Desarrollo» y datos básicos de la tarea)
     const camposTarea = (S) => [
-      { k: 'pep', l: 'Elemento PEP', v: S.pep || S._pepSugerido || '', max: 60, ayuda: 'PI del proyecto + número del producto + orden de la actividad. Se puede reemplazar por el del sistema financiero.' },
+      { k: 'pep', l: 'Elemento PEP', v: S.pep || '', max: 60, ayuda: 'Se asigna solo al aprobar el registro (PI del proyecto + número del producto + orden de la actividad). Puede reemplazarlo por el del sistema financiero.' },
       { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, lista: (V.catalogoCcpet || []).map((c) => [c.codigo, c.nombre]), ayuda: 'Elija de la lista o escriba el código' },
       { k: 'gastoSocial', l: 'Gasto social', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: /^s[ií]$/i.test(S.gastoSocial || '') ? 'SI' : /^no$/i.test(S.gastoSocial || '') ? 'NO' : '' },
       { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
