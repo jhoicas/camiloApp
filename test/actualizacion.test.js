@@ -1,0 +1,122 @@
+// Módulo «Actualizar proyectos»: objetivo general → objetivos específicos → productos (metas) → actividades × fuente
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildApp } from '../src/server.js';
+import { seed, DEMO_PASSWORD } from '../scripts/seed-demo.js';
+import { mgaDemoXml } from '../scripts/demo-files.js';
+
+function multipart(nombre, buf) {
+  const b = '----bpa' + Math.random().toString(16).slice(2);
+  return { payload: Buffer.concat([Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="archivo"; filename="${nombre}"\r\n\r\n`), buf, Buffer.from(`\r\n--${b}--\r\n`)]),
+    headers: { 'content-type': 'multipart/form-data; boundary=' + b } };
+}
+async function entorno() {
+  const dir = mkdtempSync(join(tmpdir(), 'bp-act-'));
+  const app = buildApp({ dbFile: join(dir, 'banco.db'), uploadsDir: join(dir, 'uploads') });
+  await app.ready();
+  seed(app.db);
+  const sesion = async (email) => {
+    const r = await app.inject({ method: 'POST', url: '/api/login', payload: { email, password: DEMO_PASSWORD } });
+    const cookie = r.headers['set-cookie'].split(';')[0];
+    const yo = (await app.inject({ url: '/api/yo', headers: { cookie } })).json();
+    const h = { cookie, 'x-csrf': yo.csrf };
+    await app.inject({ method: 'POST', url: '/api/consentimiento', headers: h });
+    return { get: (url) => app.inject({ url, headers: { cookie } }), post: (url, payload) => app.inject({ method: 'POST', url, headers: h, payload: payload || {} }),
+      subir: (url, nombre, buf) => { const m = multipart(nombre, buf); return app.inject({ method: 'POST', url, headers: { ...h, ...m.headers }, payload: m.payload }); } };
+  };
+  return { app, sesion, fin: async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+async function proyectoMga(s, dependencia) {
+  const v = (await s.subir('/api/proyectos/mga/leer', 'ProjectSummary.xml', mgaDemoXml())).json();
+  return (await s.post('/api/proyectos/mga/aplicar', { datos: { ...v.datos, ...(dependencia ? { dependencia } : {}) }, arbol: v.arbol, productos: v.productos })).json();
+}
+
+test('estructura: objetivo general, objetivos específicos, productos y actividades con sus fuentes', async () => {
+  const { app, sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    const lista = (await fo.get('/api/actualizacion')).json();
+    const fila = lista.proyectos.find((x) => x.id === p.id);
+    assert.ok(fila && fila.productos > 0 && fila.actividades > 0 && fila.editable);
+
+    const v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    assert.equal(v.vigencia, 2026);
+    assert.equal(v.proyecto.nombre, p.nombre);
+    assert.ok(v.objetivos.length >= 1);
+    const prod = v.objetivos[0].productos[0];
+    assert.ok(prod.actividades.length >= 1);
+    assert.deepEqual(prod.actividades[0].fuentes, []);
+    assert.equal(v.resumen.actividadesSinFuente, v.resumen.actividades);
+
+    // Objetivo general y nombre
+    let r = await fo.post('/api/actualizacion/' + p.id + '/proyecto', { objetivo: 'Mejorar la calidad educativa' });
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.json().cambios.objetivo[1], 'Mejorar la calidad educativa');
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/proyecto', { nombre: '  ' })).statusCode, 400);
+
+    // Renombrar un objetivo específico cambia todos sus productos
+    const antes = v.objetivos[0].texto;
+    r = await fo.post('/api/actualizacion/' + p.id + '/objetivo', { antes, despues: 'Objetivo específico ajustado' });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.json().productos, v.objetivos[0].productos.length);
+
+    // Producto (meta) nuevo, editar su meta y agregarle actividad
+    r = await fo.post('/api/actualizacion/' + p.id + '/productos', { nombre: 'Sedes dotadas', objetivoEspecifico: 'Objetivo específico ajustado', meta: '12', unidad: 'Número', indicador: 'Sedes dotadas' });
+    assert.equal(r.statusCode, 201);
+    const pid = r.json().id;
+    r = await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid, { meta: 15 });
+    assert.deepEqual(r.json().cambios.meta, [12, 15]);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid, { meta: -1 })).statusCode, 400);
+    r = await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid + '/actividades', { nombre: 'Adquirir dotación', etapa: 'Inversión', costo: '1.500.000' });
+    assert.equal(r.statusCode, 201);
+    const aid = r.json().id;
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { etapa: 'Otra' })).statusCode, 400);
+
+    // La misma actividad con dos fuentes = dos filas (se repite la actividad por fuente), con definitivo de la vigencia
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.3', nombre: 'SGP Educación', definitivo: 1000000, vigencia: 2026 })).statusCode, 200);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + aid + '/fuentes', { codigo: '1.2.4', nombre: 'Recursos propios', definitivo: 500000, vigencia: 2026 })).statusCode, 200);
+    const v2 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    const obj = v2.objetivos.find((o) => o.texto === 'Objetivo específico ajustado');
+    const nuevo = obj.productos.find((x) => x.id === pid);
+    assert.equal(nuevo.meta, 15);
+    assert.equal(nuevo.enMga, false);
+    const act = nuevo.actividades.find((a) => a.id === aid);
+    assert.equal(act.fuentes.length, 2);
+    assert.deepEqual(act.fuentes.map((f) => f.definitivo).sort((a, b) => a - b), [500000, 1000000]);
+    assert.equal(act.fuentes[0].origen, 'manual');
+    assert.equal(nuevo.definitivo, 1500000);
+    assert.equal(v2.proyecto.objetivo, 'Mejorar la calidad educativa');
+    // En otra vigencia el definitivo está vacío
+    const v27 = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2027')).json();
+    assert.equal(v27.definitivo, 0);
+
+    // No se puede quitar lo que tiene fuentes; sí lo que no tiene
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid + '/quitar')).statusCode, 409);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/productos/' + pid + '/quitar')).statusCode, 409);
+    const sinFuente = v2.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).find((a) => !a.fuentes.length);
+    assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + sinFuente.id + '/quitar')).statusCode, 200);
+
+    // Auditoría con valor anterior y nuevo
+    const acciones = app.db.prepare("SELECT accion FROM audit_log WHERE accion LIKE 'actualizacion.%'").all().map((x) => x.accion);
+    for (const a of ['actualizacion.proyecto', 'actualizacion.objetivo_especifico', 'actualizacion.producto_creado', 'actualizacion.producto', 'actualizacion.actividad_creada', 'actualizacion.actividad_quitada'])
+      assert.ok(acciones.includes(a), 'falta ' + a);
+  } finally { await fin(); }
+});
+
+test('permisos: la secretaría solo actualiza los proyectos de su dependencia y consulta solo ve', async () => {
+  const { sesion, fin } = await entorno();
+  try {
+    const fo = await sesion('formulador@demo.test');
+    const ajeno = await proyectoMga(fo, 'Secretaría de Infraestructura');
+    const ed = await sesion('educacion@demo.test');
+    assert.equal((await ed.get('/api/actualizacion/' + ajeno.id)).json().editable, false);
+    assert.equal((await ed.post('/api/actualizacion/' + ajeno.id + '/proyecto', { objetivo: 'x' })).statusCode, 403);
+    const co = await sesion('concejo@demo.test');
+    assert.equal((await co.get('/api/actualizacion/' + ajeno.id)).statusCode, 200);
+    assert.equal((await co.post('/api/actualizacion/' + ajeno.id + '/proyecto', { objetivo: 'x' })).statusCode, 403);
+  } finally { await fin(); }
+});

@@ -13,6 +13,7 @@ import * as PR from './proyectos.js';
 import { leerMgaXml } from './mga.js';
 import * as CT from './contratos.js';
 import * as VBO from './vobo.js';
+import * as ACT from './actualizacion.js';
 import { planAccion } from './informes.js';
 import * as MZ from './matriz.js';
 import { htmlEntidad } from './exportar.js';
@@ -291,6 +292,50 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
     const r = PR.darVobo(db, req.ctx, req.params.id, req.body);
     A(req, 'vobo.' + r.decision, req.params.id, r);
     return PR.ficha(db, req.ctx, req.params.id).vobo;
+  });
+  // ---- Actualización de proyectos: objetivo general → objetivos específicos → productos (metas) → actividades ----
+  const ED = { preHandler: requiere({ permiso: 'proyecto.editar' }) };
+  app.get('/api/actualizacion', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.listar(db, req.ctx));
+  app.get('/api/actualizacion/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.vista(db, req.ctx, req.params.id, req.query.vigencia));
+  app.post('/api/actualizacion/:id/proyecto', ED, async (req) => {
+    const r = ACT.editarProyecto(db, req.ctx, req.params.id, req.body || {});
+    if (Object.keys(r.cambios).length) A(req, 'actualizacion.proyecto', r.proyectoId, { cambios: r.cambios });
+    return r;
+  });
+  app.post('/api/actualizacion/:id/objetivo', ED, async (req) => {
+    const r = ACT.renombrarObjetivo(db, req.ctx, req.params.id, req.body || {});
+    if (r.antes !== r.despues) A(req, 'actualizacion.objetivo_especifico', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos', ED, async (req, reply) => {
+    const r = ACT.crearProducto(db, req.ctx, req.params.id, req.body || {});
+    A(req, 'actualizacion.producto_creado', r.proyectoId, r);
+    reply.code(201); return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid', ED, async (req) => {
+    const r = ACT.editarProducto(db, req.ctx, req.params.id, req.params.pid, req.body || {});
+    if (Object.keys(r.cambios).length) A(req, 'actualizacion.producto', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid/quitar', ED, async (req) => {
+    const r = ACT.quitarProducto(db, req.ctx, req.params.id, req.params.pid);
+    A(req, 'actualizacion.producto_quitado', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid/actividades', ED, async (req, reply) => {
+    const r = ACT.crearActividad(db, req.ctx, req.params.id, req.params.pid, req.body || {});
+    A(req, 'actualizacion.actividad_creada', r.proyectoId, r);
+    reply.code(201); return r;
+  });
+  app.post('/api/actualizacion/:id/actividades/:aid', ED, async (req) => {
+    const r = ACT.editarActividad(db, req.ctx, req.params.id, req.params.aid, req.body || {});
+    if (Object.keys(r.cambios).length) A(req, 'actualizacion.actividad', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/actividades/:aid/quitar', ED, async (req) => {
+    const r = ACT.quitarActividad(db, req.ctx, req.params.id, req.params.aid);
+    A(req, 'actualizacion.actividad_quitada', r.proyectoId, r);
+    return r;
   });
   app.get('/api/vobo/pendientes', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ({ pendientes: VBO.pendientes(db, req.ctx), puedeDar: puede(req.ctx.roles, 'vobo.dar') }));
   app.post('/api/proyectos/:id/eliminar', { preHandler: requiere({ permiso: 'proyecto.eliminar' }) }, async (req) => {

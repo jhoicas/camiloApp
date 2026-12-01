@@ -55,6 +55,7 @@
     { id: 'inicio', t: 'Inicio', ic: '◆', p: 'tablero.ver', f: vInicio },
     { id: 'formulacion', t: 'Formulación IA', ic: '✦', p: 'proyecto.ver', f: vFormulacion },
     { id: 'proyectos', t: 'Proyectos', ic: '▤', p: 'proyecto.ver', f: vProyectos },
+    { id: 'actualizacion', t: 'Actualizar proyectos', ic: '✎', p: 'proyecto.ver', f: () => vActualizacion() },
     { id: 'pdm', t: 'Plan de desarrollo', ic: '◎', p: 'pdm.ver', f: vPdm },
     { id: 'fuentes', t: 'Fuentes', ic: '$', p: 'pdm.ver', f: vFuentes },
     { id: 'piip', t: 'Seguimiento', ic: '↗', p: 'piip.ver', f: vPiip },
@@ -72,7 +73,7 @@
     let sep = false;
     $nav.innerHTML = visibles().map((m) => (m.admin && !sep ? (sep = true, '<span class="navsep">Administración</span>') : '') + '<button type="button" class="mod" data-route="' + m.id + '"' + (m.id === activa ? ' aria-current="page"' : '') + '><span class="ic" aria-hidden="true">' + m.ic + '</span>' + esc(m.t) + (CUENTA[m.id] ? '<small>' + CUENTA[m.id] + '</small>' : '') + '</button>').join('');
   }
-  $nav.addEventListener('click', (e) => { const b = e.target.closest('[data-route]'); if (b) ir(b.dataset.route); });
+  $nav.addEventListener('click', (e) => { const b = e.target.closest('[data-route]'); if (b) { if (b.dataset.route === 'actualizacion') AC.id = null; ir(b.dataset.route); } });
   window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (YO && r && MODS.some((m) => m.id === r)) ir(r); });
   $main.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) ir(b.dataset.go); });
   // Cambiar de vigencia: se recarga la pantalla actual (o la ficha abierta) con los datos de esa vigencia
@@ -91,6 +92,7 @@
     if (location.hash !== '#' + t.id) history.replaceState(null, '', '#' + t.id);
     pintarNav(t.id);
     $main.innerHTML = '<p class="help">Cargando…</p>';
+    $main.onclick = null;
     window.scrollTo(0, 0);
     try { await t.f(); } catch (e) { if (e.data && e.data.codigo) return iniciar(); $main.innerHTML = '<div class="msg bad">' + esc(e.message) + '</div>'; }
   }
@@ -807,6 +809,154 @@
         } catch (er) { msg(document.querySelector('[data-gmsg="' + fm.dataset.gform + '"]'), 'bad', er.message); }
       };
     });
+  }
+
+  // ---------- ACTUALIZAR PROYECTOS: objetivo general → objetivos específicos → productos (metas) → actividades × fuente ----------
+  // Hermano del seguimiento: aquí se mantiene QUÉ es el proyecto. Cada actividad aparece una vez por fuente de financiación
+  // (si la fuente cambia, la actividad se repite), con el valor definitivo de la vigencia: lo llena la carga del presupuesto
+  // detallado o de la ejecución presupuestal, o se registra a mano.
+  const AC = { id: null, filtro: '' };
+  const pesosIn = (v) => String(v || '').split(',')[0].replace(/\D/g, '');
+  const cantIn = (v) => String(v || '').trim().replace(/\./g, '').replace(',', '.');
+  const ORIGEN = { manual: 'Manual', presupuesto: 'Presupuesto detallado', sap: 'Ejecución SAP', rubro: 'Egresos por rubro', 'archivo-html': 'Archivo HTML' };
+  const origenTxt = (o) => o ? (ORIGEN[String(o).split(':')[0]] || o) : '';
+
+  async function vActualizacion(id) {
+    if (id !== undefined) AC.id = id;
+    return AC.id ? acDetalle() : acLista();
+  }
+
+  async function acLista() {
+    const L = await api('/api/actualizacion');
+    const filas = () => {
+      const f = AC.filtro.toLowerCase();
+      return L.proyectos.filter((p) => !f || (p.nombre + ' ' + p.bpin + ' ' + p.codigoPi + ' ' + p.dependencia).toLowerCase().includes(f));
+    };
+    const tabla = () => '<div class="tw"><table><thead><tr><th>PI / BPIN</th><th>Proyecto</th><th>Dependencia</th><th class="n">Obj. específicos</th><th class="n">Productos</th><th class="n">Actividades</th><th class="n">Costo MGA</th><th></th></tr></thead><tbody>' +
+      (filas().map((p) => '<tr><td class="small">' + esc(p.codigoPi || '—') + '<br><span class="mut">' + esc(p.bpin || 'sin BPIN') + '</span></td><td><b>' + esc(p.nombre) + '</b>' +
+        (p.tieneObjetivo ? '' : ' <span class="pill warn">Sin objetivo general</span>') + (p.productos ? '' : ' <span class="pill warn">Sin productos</span>') + '</td><td class="small">' + esc(p.dependencia || '—') +
+        '</td><td class="n">' + p.objetivos + '</td><td class="n">' + p.productos + '</td><td class="n">' + p.actividades + '</td><td class="n">' + short(p.costo) +
+        '</td><td><button type="button" class="b sm' + (p.editable ? ' pri' : '') + '" data-abrir-ac="' + p.id + '">' + (p.editable ? 'Actualizar' : 'Ver') + '</button></td></tr>').join('') ||
+        '<tr><td colspan="8" class="mut">No hay proyectos' + (AC.filtro ? ' con ese filtro' : '') + '.</td></tr>') + '</tbody></table></div>';
+    $main.innerHTML = head('Actualizar proyectos', 'Estructura de los proyectos',
+      'Nombre, objetivo general, objetivos específicos, productos (metas) y actividades con sus fuentes de financiación. Se actualiza con la carga del presupuesto detallado o de la ejecución presupuestal (<b>Cargar datos</b>), con el XML de la MGA o a mano.') +
+      '<div class="row"><input type="search" id="acf" placeholder="Buscar por nombre, PI, BPIN o dependencia" value="' + esc(AC.filtro) + '" style="max-width:420px"></div><div id="act">' + tabla() + '</div>';
+    document.getElementById('acf').oninput = (e) => { AC.filtro = e.target.value; document.getElementById('act').innerHTML = tabla(); };
+    $main.onclick = (e) => { const b = e.target.closest('[data-abrir-ac]'); if (b) vActualizacion(Number(b.dataset.abrirAc)); };
+  }
+
+  async function acDetalle() {
+    const V = await api('/api/actualizacion/' + AC.id + '?vigencia=' + VIG);
+    AC.vig = V.vigencia;   // la vigencia es la del selector de la barra lateral
+    const P = V.proyecto, R = V.resumen, ed = V.editable, fed = V.fuentesEditables;
+    const btn = (acc, txt, data, cls) => '<button type="button" class="b sm ' + (cls || 'ghost') + '" data-acc="' + acc + '"' + Object.entries(data || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('') + '>' + txt + '</button>';
+    const kpi = (t, v, s, warn) => '<div class="kpi' + (warn ? ' warn' : '') + '"><span>' + t + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
+    const COLS = 8;
+    const filaProducto = (x) => '<tr class="acprod"><td colspan="' + COLS + '"><div class="row spread"><div><span class="lab">Producto · meta</span><br><b>' + esc(x.nombre) + '</b>' +
+      (x.enMga ? '' : ' <span class="pill na" title="Creado en el banco; no viene del XML de la MGA">Banco</span>') +
+      '<div class="small">Meta: <b>' + (x.meta == null ? '—' : Number(x.meta).toLocaleString('es-CO')) + '</b> ' + esc(x.unidad || '') + (x.indicador ? ' · Indicador: ' + esc(x.indicador) : '') +
+      (x.codigoCatalogo ? ' · Catálogo ' + esc(x.codigoCatalogo) : '') + (x.metaPlan ? ' · Meta del plan ' + esc(x.metaPlan.codigo || '') : ' · <span class="mut">Sin homologar con el plan</span>') +
+      ' · Costo MGA ' + short(x.costoActividades) + ' · Definitivo ' + AC.vig + ' ' + short(x.definitivo) + '</div></div>' +
+      (ed ? '<div class="row">' + btn('prod-editar', 'Editar', { pid: x.id }) + btn('act-nueva', '+ Actividad', { pid: x.id }) + (x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div>' : '') + '</div></td></tr>';
+    const filasActividad = (x, a) => {
+      const acciones = (ed ? btn('act-editar', 'Editar', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + (fed ? btn('fte-nueva', '+ Fuente', { aid: a.id }) : '');
+      const nom = (i) => i === 0 ? '<b>' + esc(a.nombre) + '</b>' + (a.enMga ? '' : ' <span class="pill na">Banco</span>') + '<div class="small mut">Costo MGA ' + money(a.costo) + '</div>' : '<span class="mut small">↳ misma actividad, otra fuente</span>';
+      if (!a.fuentes.length) return '<tr><td>' + nom(0) + '</td><td class="small">' + esc(a.etapa || '—') + '</td><td><span class="pill warn">Sin fuente</span></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td><div class="row">' + acciones + '</div></td></tr>';
+      return a.fuentes.map((f, i) => '<tr><td>' + nom(i) + '</td><td class="small">' + (i === 0 ? esc(a.etapa || '—') : '') + '</td><td class="small"><b>' + esc(f.nombre || f.codigo) + '</b>' + (f.nombre && f.codigo ? '<br><span class="mut">' + esc(f.codigo) + '</span>' : '') +
+        (f.pep ? '<br><span class="mut">PEP ' + esc(f.pep) + '</span>' : '') + '</td><td class="n">' + money(f.definitivo) + (f.origen ? '<div class="small mut">' + esc(origenTxt(f.origen)) + '</div>' : '') +
+        '</td><td class="n">' + money(f.compromisos) + '</td><td class="n">' + money(f.obligaciones) + '</td><td class="n">' + money(f.pagos) + (f.mes ? '<div class="small mut">Corte ' + esc(MESES[f.mes - 1]) + '</div>' : '') +
+        '</td><td><div class="row">' + (fed ? btn('fte-editar', 'Editar fuente', { fid: f.id, aid: a.id }) : '') + (i === 0 ? acciones : '') + '</div></td></tr>').join('');
+    };
+    const bloqueObjetivo = (o) => '<section class="card"><div class="row spread"><div><span class="lab">Objetivo específico ' + o.n + '</span><h2 style="margin:2px 0 0">' + (o.texto ? esc(o.texto) : '<span class="mut">Sin objetivo específico</span>') + '</h2></div>' +
+      (ed ? '<div class="row">' + btn('obj-editar', o.texto ? 'Editar' : 'Asignar objetivo', { obj: o.n }) + btn('prod-nuevo', '+ Producto', { obj: o.n }) + '</div>' : '') + '</div>' +
+      '<div class="tw"><table><thead><tr><th>Actividad</th><th>Etapa</th><th>Fuente</th><th class="n">Definitivo ' + AC.vig + '</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th></th></tr></thead><tbody>' +
+      o.productos.map((x) => filaProducto(x) + (x.actividades.length ? x.actividades.map((a) => filasActividad(x, a)).join('') : '<tr><td colspan="' + COLS + '" class="mut small">Este producto aún no tiene actividades.</td></tr>')).join('') +
+      '</tbody></table></div></section>';
+    $main.innerHTML = head('Actualizar proyectos', P.nombre, (P.codigoPi ? 'PI ' + esc(P.codigoPi) + ' · ' : '') + [P.bpin ? 'BPIN ' + esc(P.bpin) : '', esc(P.dependencia || ''), esc(P.estado)].filter(Boolean).join(' · '),
+      '<button type="button" class="b" data-acc="volver">← Todos los proyectos</button>') +
+      '<div id="acmsg"></div>' +
+      '<div class="kpis">' + kpi('Objetivos específicos', R.objetivos, R.sinObjetivoEspecifico ? R.sinObjetivoEspecifico + ' producto(s) sin objetivo' : '', R.sinObjetivoEspecifico) +
+        kpi('Productos (metas)', R.productos, R.productosSinMeta ? R.productosSinMeta + ' sin meta' : (R.productosSinActividades ? R.productosSinActividades + ' sin actividades' : ''), R.productosSinMeta || R.productosSinActividades) +
+        kpi('Actividades', R.actividades, R.actividadesSinFuente ? R.actividadesSinFuente + ' sin fuente' : 'Todas con fuente', R.actividadesSinFuente) +
+        kpi('Definitivo ' + AC.vig, short(V.definitivo), 'Costo MGA ' + short(P.costoActividades)) + '</div>' +
+      '<section class="card"><div class="row spread"><div><span class="lab">Nombre del proyecto</span><h2 style="margin:2px 0 8px">' + esc(P.nombre) + '</h2><span class="lab">Objetivo general</span><p style="margin:2px 0 0">' +
+        (P.objetivo ? esc(P.objetivo) : '<span class="pill warn">Sin objetivo general</span>') + '</p></div>' + (ed ? btn('proy-editar', 'Editar') : '') + '</div><div id="acform-proy"></div></section>' +
+      V.objetivos.map(bloqueObjetivo).join('') +
+      (ed ? '<div class="row">' + btn('obj-nuevo', '+ Objetivo específico (con su primer producto)', {}, 'pri') + '</div>' : '') +
+      '<p class="help small">Las cargas de <b>presupuesto detallado</b> (FO-M1-P1-24), <b>ejecución presupuestal</b> (SAP Z080, egresos por rubro) y el <b>XML de la MGA</b> actualizan esta estructura solas. Lo registrado aquí queda en la auditoría y reabre el visto bueno del registro.</p>';
+
+    const prods = V.objetivos.flatMap((o) => o.productos);
+    const prodDe = (pid) => prods.find((x) => x.id === Number(pid));
+    const actDe = (aid) => prods.flatMap((x) => x.actividades).find((a) => a.id === Number(aid));
+    const fteDe = (fid) => prods.flatMap((x) => x.actividades).flatMap((a) => a.fuentes).find((f) => f.id === Number(fid));
+    const objDe = (n) => V.objetivos.find((o) => o.n === Number(n));
+    const campo = (c) => '<label style="display:grid;gap:4px;align-content:start">' + esc(c.l) + (c.tipo === 'area' ? '<textarea name="' + c.k + '" rows="3"' + (c.max ? ' maxlength="' + c.max + '"' : '') + '>' + esc(c.v ?? '') + '</textarea>'
+      : c.tipo === 'select' ? '<select name="' + c.k + '">' + c.op.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(c.v ?? '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>'
+      : '<input type="text" name="' + c.k + '" value="' + esc(c.v ?? '') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.num ? ' inputmode="decimal"' : '') + '>') + (c.ayuda ? '<span class="small mut">' + c.ayuda + '</span>' : '') + '</label>';
+    // Formulario en línea, debajo de la fila o del bloque que lo abrió
+    function formulario(ancla, titulo, campos, guardar) {
+      document.querySelectorAll('.acform').forEach((x) => x.remove());
+      const html = '<form class="acform card" style="margin:8px 0;display:grid;gap:12px"><b>' + esc(titulo) + '</b><div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' + campos.map(campo).join('') + '</div><div class="row"><button class="b pri">Guardar</button><button type="button" class="b ghost" data-cancelar>Cancelar</button></div><div class="res"></div></form>';
+      let f;
+      if (ancla.tagName === 'TR') { const tr = document.createElement('tr'); tr.className = 'acform'; tr.innerHTML = '<td colspan="' + COLS + '">' + html + '</td>'; ancla.after(tr); f = tr.querySelector('form'); }
+      else { ancla.insertAdjacentHTML('beforeend', html); f = ancla.querySelector('form.acform'); }
+      f.querySelector('[data-cancelar]').onclick = () => (f.closest('tr.acform') || f).remove();
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(f));
+        try { await guardar(d); const y = window.scrollY; await acDetalle(); window.scrollTo(0, y); }
+        catch (er) { msg(f.querySelector('.res'), 'bad', er.message); }
+      };
+      const primero = f.querySelector('input,textarea,select'); if (primero) primero.focus();
+    }
+    const etapas = [['', '—']].concat(V.etapas.map((x) => [x, x]));
+    const base = '/api/actualizacion/' + P.id;
+    const post = (url, body) => api(url, { method: 'POST', body });
+    const camposProducto = (x, obj) => [
+      { k: 'nombre', l: 'Producto', v: x && x.nombre, max: 400 },
+      { k: 'objetivoEspecifico', l: 'Objetivo específico', v: x ? undefined : obj, tipo: 'area', max: 600 },
+      { k: 'meta', l: 'Meta (cantidad)', v: x && x.meta, num: true },
+      { k: 'unidad', l: 'Unidad de medida', v: x && x.unidad, max: 160 },
+      { k: 'indicador', l: 'Indicador de producto', v: x && x.indicador, max: 400 },
+    ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
+    const camposFuente = (f) => [
+      { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
+      { k: 'codigo', l: 'Código de la fuente (fondo)', v: f && f.codigo, max: 60 },
+      { k: 'pep', l: 'Elemento PEP (SAP)', v: f && f.pep, max: 120, ayuda: 'Con PEP + fondo, la ejecución de SAP llena los meses sola' },
+      { k: 'definitivo', l: 'Valor definitivo ' + AC.vig, v: f && f.definitivo != null ? Math.round(f.definitivo).toLocaleString('es-CO') : '', num: true },
+    ];
+
+    $main.onclick = async (e) => {
+      const b = e.target.closest('[data-acc]'); if (!b) return;
+      const fila = b.closest('tr') || b.closest('section'), ds = b.dataset;
+      try {
+        switch (ds.acc) {
+          case 'volver': AC.id = null; return vActualizacion();
+          case 'proy-editar': return formulario(document.getElementById('acform-proy'), 'Nombre y objetivo general', [
+            { k: 'nombre', l: 'Nombre del proyecto', v: P.nombre, max: 300 }, { k: 'objetivo', l: 'Objetivo general', v: P.objetivo, tipo: 'area', max: 2000 }],
+            (d) => post(base + '/proyecto', d));
+          case 'obj-editar': { const o = objDe(ds.obj); return formulario(fila, 'Objetivo específico ' + o.n, [{ k: 'despues', l: 'Objetivo específico', v: o.texto, tipo: 'area', max: 600 }],
+            (d) => post(base + '/objetivo', { antes: o.texto, despues: d.despues })); }
+          case 'obj-nuevo': return formulario(b.parentElement, 'Nuevo objetivo específico y su primer producto', camposProducto(null, ''),
+            (d) => { if (!String(d.objetivoEspecifico || '').trim()) throw new Error('Escribe el objetivo específico.'); return post(base + '/productos', { ...d, meta: cantIn(d.meta) }); });
+          case 'prod-nuevo': { const o = objDe(ds.obj); return formulario(fila, 'Nuevo producto (meta)', camposProducto(null, o.texto), (d) => post(base + '/productos', { ...d, meta: cantIn(d.meta) })); }
+          case 'prod-editar': { const x = prodDe(ds.pid); return formulario(fila, 'Producto (meta)', camposProducto(x), (d) => post(base + '/productos/' + x.id, { ...d, meta: cantIn(d.meta) })); }
+          case 'prod-quitar': { const x = prodDe(ds.pid); if (!confirm('¿Quitar el producto «' + x.nombre + '» y sus actividades? Queda en la auditoría.')) return;
+            await post(base + '/productos/' + x.id + '/quitar'); return acDetalle(); }
+          case 'act-nueva': return formulario(fila, 'Nueva actividad', [{ k: 'nombre', l: 'Actividad', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo MGA', num: true }],
+            (d) => post(base + '/productos/' + ds.pid + '/actividades', { ...d, costo: pesosIn(d.costo) }));
+          case 'act-editar': { const a = actDe(ds.aid); return formulario(fila, 'Actividad', [{ k: 'nombre', l: 'Actividad', v: a.nombre, max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: a.etapa },
+            { k: 'costo', l: 'Costo MGA', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }],
+            (d) => post(base + '/actividades/' + a.id, { ...d, costo: pesosIn(d.costo) })); }
+          case 'act-quitar': { const a = actDe(ds.aid); if (!confirm('¿Quitar la actividad «' + a.nombre + '»? Queda en la auditoría.')) return;
+            await post(base + '/actividades/' + a.id + '/quitar'); return acDetalle(); }
+          case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
+            (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
+          case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),
+            (d) => post('/api/proyectos/' + P.id + '/fuentes/' + f.id, { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
+        }
+      } catch (er) { msg(document.getElementById('acmsg'), 'bad', er.message); }
+    };
   }
 
   // ---------- MÓDULOS DEL PROTOTIPO: Formulación IA, Fuentes, Contratación, Informes ----------

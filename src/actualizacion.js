@@ -1,0 +1,239 @@
+// Actualización de proyectos: estructura de la cadena de valor para mantenerla al día.
+//   Proyecto (nombre, objetivo general)
+//     → objetivos específicos
+//         → productos (= metas: cantidad, unidad, indicador)
+//             → actividades (etapa, costo)
+// Es el módulo «hermano» del seguimiento: el seguimiento muestra compromisos, obligaciones y pagos;
+// este muestra y actualiza QUÉ es el proyecto. Cada cambio queda en la auditoría con su valor anterior
+// y el nuevo, y reabre el visto bueno del registro (igual que cualquier edición de la ficha).
+import { ErrorUsuario } from './servicios.js';
+import { puede } from './permisos.js';
+import { tx } from './db.js';
+import { puedeEditar } from './proyectos.js';
+import { CORE } from './importar.js';
+import { vigenciaValida, vigenciaPorDefecto, cuatrienio } from './vigencias.js';
+import { puedeEjecucion } from './cadena.js';
+
+const ahora = () => new Date().toISOString();
+const txt = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const norm = (s) => txt(s, 2000).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const LARGO = { nombreProyecto: 300, objetivo: 2000, objetivoEspecifico: 600, nombre: 400, unidad: 160, indicador: 400, etapa: 60 };
+const ETAPAS = ['Preinversión', 'Inversión', 'Operación'];
+
+function numero(v, campo) {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'string' && !/^[\d\s$.,]+$/.test(v.trim())) throw new ErrorUsuario('El valor de «' + campo + '» no es válido.');
+  const n = typeof v === 'number' ? v : CORE.num(String(v).replace(/\s/g, ''));
+  if (!Number.isFinite(n) || n < 0 || n > 1e15) throw new ErrorUsuario('El valor de «' + campo + '» no es válido.');
+  return n;
+}
+
+function proyecto(db, ctx, id) {
+  const p = db.prepare('SELECT * FROM proyectos WHERE id = ? AND tenant_id = ?').get(Number(id), ctx.tenant.id);
+  if (!p) throw new ErrorUsuario('Proyecto no encontrado.', 404);
+  return p;
+}
+function exigir(ctx, p) {
+  if (!puedeEditar(ctx, p)) throw new ErrorUsuario('Su rol no puede actualizar este proyecto.', 403);
+}
+function tocar(db, ctx, p) {
+  db.prepare('UPDATE proyectos SET actualizado_por = ?, actualizado_en = ? WHERE id = ?').run(ctx.user.id, ahora(), p.id);
+}
+function producto(db, p, pid) {
+  const r = db.prepare('SELECT * FROM proyecto_productos WHERE id = ? AND proyecto_id = ?').get(Number(pid), p.id);
+  if (!r) throw new ErrorUsuario('Producto no encontrado.', 404);
+  return r;
+}
+function actividad(db, p, aid) {
+  const r = db.prepare('SELECT * FROM proyecto_actividades WHERE id = ? AND proyecto_id = ?').get(Number(aid), p.id);
+  if (!r) throw new ErrorUsuario('Actividad no encontrada.', 404);
+  return r;
+}
+// Diferencias {campo: [antes, después]} entre una fila y los valores nuevos (solo campos presentes)
+function diferencias(fila, nuevos) {
+  const d = {};
+  for (const [k, v] of Object.entries(nuevos)) if ((fila[k] ?? null) !== (v ?? null)) d[k] = [fila[k] ?? null, v ?? null];
+  return d;
+}
+function actualizar(db, tabla, id, cambios) {
+  const cols = Object.keys(cambios);
+  if (!cols.length) return;
+  db.prepare('UPDATE ' + tabla + ' SET ' + cols.map((c) => c + ' = ?').join(', ') + ' WHERE id = ?').run(...cols.map((c) => cambios[c][1]), id);
+}
+
+// ---- Lista: todos los proyectos con el tamaño de su cadena de valor ----
+export function listar(db, ctx) {
+  const filas = db.prepare(`SELECT p.id, p.bpin, p.codigo_pi, p.nombre, p.dependencia, p.estado, p.objetivo, p.actualizado_en,
+      (SELECT COUNT(DISTINCT CASE WHEN TRIM(x.objetivo_especifico) <> '' THEN x.objetivo_especifico END) FROM proyecto_productos x WHERE x.proyecto_id = p.id) AS objetivos,
+      (SELECT COUNT(*) FROM proyecto_productos x WHERE x.proyecto_id = p.id) AS productos,
+      (SELECT COUNT(*) FROM proyecto_actividades x WHERE x.proyecto_id = p.id) AS actividades,
+      (SELECT COALESCE(SUM(x.costo), 0) FROM proyecto_actividades x WHERE x.proyecto_id = p.id) AS costo
+    FROM proyectos p WHERE p.tenant_id = ? ORDER BY p.nombre`).all(ctx.tenant.id);
+  return {
+    proyectos: filas.map((r) => ({ id: r.id, bpin: r.bpin, codigoPi: r.codigo_pi || '', nombre: r.nombre, dependencia: r.dependencia, estado: r.estado,
+      tieneObjetivo: !!txt(r.objetivo, 1), objetivos: r.objetivos, productos: r.productos, actividades: r.actividades, costo: r.costo, actualizadoEn: r.actualizado_en,
+      editable: puedeEditar(ctx, { dependencia: r.dependencia }) })),
+  };
+}
+
+// ---- Estructura de un proyecto: objetivo general → objetivos específicos → productos (metas) → actividades ----
+export function vista(db, ctx, id, vigenciaPedida) {
+  const p = proyecto(db, ctx, id);
+  const vigencia = vigenciaValida(vigenciaPedida) || vigenciaPorDefecto(db, ctx.tenant.id);
+  // Fuentes de cada actividad: una fila por actividad × fuente (si la fuente cambia, la actividad se repite),
+  // con el valor definitivo de la vigencia (presupuesto detallado, ejecución presupuestal o manual) y el último corte del año
+  const fts = db.prepare(`SELECT f.*, d.definitivo AS def_vig, d.origen AS def_origen,
+      (SELECT e.mes FROM fuente_ejecucion e WHERE e.fuente_id = f.id AND e.vigencia = ? ORDER BY e.mes DESC LIMIT 1) AS ult_mes
+    FROM actividad_fuentes f LEFT JOIN fuente_definitivo d ON d.fuente_id = f.id AND d.vigencia = ?
+    WHERE f.proyecto_id = ? ORDER BY f.id`).all(vigencia, vigencia, p.id);
+  const corte = db.prepare('SELECT compromisos, obligaciones, pagos, origen FROM fuente_ejecucion WHERE fuente_id = ? AND vigencia = ? AND mes = ?');
+  const fuentesDe = (aid) => fts.filter((f) => f.actividad_id === aid).map((f) => {
+    const c = f.ult_mes ? corte.get(f.id, vigencia, f.ult_mes) : null;
+    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, ccpet: f.ccpet_codigo,
+      definitivo: f.def_vig, origen: f.def_origen || '', mes: f.ult_mes || null,
+      compromisos: c ? c.compromisos : null, obligaciones: c ? c.obligaciones : null, pagos: c ? c.pagos : null, origenEjecucion: c ? c.origen : '' };
+  });
+  const prods = db.prepare('SELECT * FROM proyecto_productos WHERE proyecto_id = ? ORDER BY en_mga DESC, orden, id').all(p.id);
+  const acts = db.prepare(`SELECT a.*, (SELECT COUNT(*) FROM actividad_fuentes f WHERE f.actividad_id = a.id) AS fuentes
+    FROM proyecto_actividades a WHERE a.proyecto_id = ? ORDER BY a.en_mga DESC, a.orden, a.id`).all(p.id);
+  const grupos = new Map();   // objetivo específico (texto) → productos, en el orden en que aparecen
+  for (const x of prods) {
+    const k = txt(x.objetivo_especifico, LARGO.objetivoEspecifico);
+    if (!grupos.has(k)) grupos.set(k, []);
+    const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
+      id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0 }));
+    grupos.get(k).push({
+      id: x.id, nombre: x.nombre, meta: x.meta, unidad: x.unidad, indicador: x.indicador, costo: x.costo, codigoCatalogo: x.codigo_catalogo, enMga: !!x.en_mga,
+      metaPlan: x.meta_codigo || x.meta_texto ? { codigo: x.meta_codigo, texto: x.meta_texto } : null,
+      costoActividades: actividades.reduce((s, a) => s + (a.costo || 0), 0),
+      definitivo: actividades.reduce((s, a) => s + a.fuentes.reduce((t, f) => t + (f.definitivo || 0), 0), 0),
+      actividades, quitable: actividades.every((a) => a.quitable) && !x.meta_key });
+  }
+  const objetivos = [...grupos].map(([texto, productos], i) => ({ n: i + 1, texto, productos }));
+  const costo = objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.costoActividades, 0), 0);
+  return {
+    proyecto: { id: p.id, bpin: p.bpin, codigoPi: p.codigo_pi || '', nombre: p.nombre, objetivo: p.objetivo, dependencia: p.dependencia, estado: p.estado,
+      costoTotal: p.costo_total, costoActividades: costo, actualizadoEn: p.actualizado_en },
+    objetivos, etapas: ETAPAS, vigencia, vigencias: cuatrienio(vigencia),
+    definitivo: objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.definitivo, 0), 0),
+    resumen: { objetivos: objetivos.filter((o) => o.texto).length, productos: prods.length, actividades: acts.length,
+      productosSinActividades: objetivos.flatMap((o) => o.productos).filter((x) => !x.actividades.length).length,
+      productosSinMeta: prods.filter((x) => !(x.meta > 0)).length, sinObjetivoEspecifico: (grupos.get('') || []).length,
+      actividadesSinFuente: acts.filter((a) => !a.fuentes).length },
+    editable: puedeEditar(ctx, p), fuentesEditables: puedeEjecucion(ctx, p),
+  };
+}
+
+// ---- Nombre y objetivo general ----
+export function editarProyecto(db, ctx, id, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const nuevos = {};
+  if ('nombre' in body) { nuevos.nombre = txt(body.nombre, LARGO.nombreProyecto); if (!nuevos.nombre) throw new ErrorUsuario('Escribe el nombre del proyecto.'); }
+  if ('objetivo' in body) nuevos.objetivo = txt(body.objetivo, LARGO.objetivo);
+  const d = diferencias(p, nuevos);
+  if (Object.keys(d).length) tx(db, () => { actualizar(db, 'proyectos', p.id, d); tocar(db, ctx, p); });
+  return { proyectoId: p.id, cambios: d };
+}
+
+// ---- Objetivo específico: renombrarlo cambia el texto en todos sus productos ----
+export function renombrarObjetivo(db, ctx, id, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const antes = txt(body.antes, LARGO.objetivoEspecifico), despues = txt(body.despues, LARGO.objetivoEspecifico);
+  if (!despues) throw new ErrorUsuario('Escribe el objetivo específico.');
+  const ids = db.prepare('SELECT id, objetivo_especifico FROM proyecto_productos WHERE proyecto_id = ?').all(p.id)
+    .filter((x) => txt(x.objetivo_especifico, LARGO.objetivoEspecifico) === antes).map((x) => x.id);
+  if (!ids.length) throw new ErrorUsuario('Ese objetivo específico ya no existe; recarga la página.', 409);
+  if (antes !== despues) tx(db, () => {
+    const u = db.prepare('UPDATE proyecto_productos SET objetivo_especifico = ? WHERE id = ?');
+    ids.forEach((x) => u.run(despues, x));
+    tocar(db, ctx, p);
+  });
+  return { proyectoId: p.id, antes, despues, productos: ids.length };
+}
+
+// ---- Productos (cada producto es una meta: cantidad + unidad + indicador) ----
+function datosProducto(body) {
+  const d = {};
+  if ('nombre' in body) { d.nombre = txt(body.nombre, LARGO.nombre); if (!d.nombre) throw new ErrorUsuario('Escribe el nombre del producto.'); }
+  if ('objetivoEspecifico' in body) d.objetivo_especifico = txt(body.objetivoEspecifico, LARGO.objetivoEspecifico);
+  if ('meta' in body) d.meta = numero(body.meta, 'meta');
+  if ('unidad' in body) d.unidad = txt(body.unidad, LARGO.unidad);
+  if ('indicador' in body) d.indicador = txt(body.indicador, LARGO.indicador);
+  return d;
+}
+export function crearProducto(db, ctx, id, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const d = datosProducto({ nombre: '', ...body });
+  const orden = (db.prepare('SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM proyecto_productos WHERE proyecto_id = ?').get(p.id) || {}).o || 0;
+  let nuevo;
+  tx(db, () => {
+    // en_mga = 0: el producto se creó en el banco, no viene del XML de la MGA (la próxima importación lo empareja si coincide)
+    const r = db.prepare(`INSERT INTO proyecto_productos (tenant_id, proyecto_id, orden, nombre, unidad, meta, indicador, objetivo_especifico, en_mga)
+      VALUES (?,?,?,?,?,?,?,?,0)`).run(ctx.tenant.id, p.id, orden, d.nombre, d.unidad || '', d.meta ?? null, d.indicador || '', d.objetivo_especifico || '');
+    nuevo = Number(r.lastInsertRowid);
+    tocar(db, ctx, p);
+  });
+  return { proyectoId: p.id, id: nuevo, despues: d };
+}
+export function editarProducto(db, ctx, id, pid, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const x = producto(db, p, pid);
+  const d = diferencias(x, datosProducto(body));
+  if (Object.keys(d).length) tx(db, () => { actualizar(db, 'proyecto_productos', x.id, d); tocar(db, ctx, p); });
+  return { proyectoId: p.id, id: x.id, cambios: d };
+}
+export function quitarProducto(db, ctx, id, pid) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const x = producto(db, p, pid);
+  if (x.meta_key) throw new ErrorUsuario('El producto está homologado con una meta del plan; quita primero la homologación.', 409);
+  const conFuentes = db.prepare('SELECT COUNT(*) AS n FROM actividad_fuentes f JOIN proyecto_actividades a ON a.id = f.actividad_id WHERE a.producto_id = ?').get(x.id).n;
+  if (conFuentes) throw new ErrorUsuario('El producto tiene actividades con fuentes de financiación; no se puede quitar.', 409);
+  if (db.prepare('SELECT 1 FROM producto_ejecucion WHERE producto_id = ? LIMIT 1').get(x.id)) throw new ErrorUsuario('El producto tiene ejecución registrada; no se puede quitar.', 409);
+  const acts = db.prepare('SELECT nombre FROM proyecto_actividades WHERE producto_id = ?').all(x.id).map((a) => a.nombre);
+  tx(db, () => { db.prepare('DELETE FROM proyecto_productos WHERE id = ?').run(x.id); tocar(db, ctx, p); });
+  return { proyectoId: p.id, id: x.id, antes: { nombre: x.nombre, meta: x.meta, unidad: x.unidad, actividades: acts } };
+}
+
+// ---- Actividades ----
+function datosActividad(body) {
+  const d = {};
+  if ('nombre' in body) { d.nombre = txt(body.nombre, LARGO.nombre); if (!d.nombre) throw new ErrorUsuario('Escribe el nombre de la actividad.'); }
+  if ('etapa' in body) { d.etapa = txt(body.etapa, LARGO.etapa); if (d.etapa && !ETAPAS.includes(d.etapa)) throw new ErrorUsuario('Etapa inválida.'); }
+  if ('costo' in body) d.costo = numero(body.costo, 'costo');
+  return d;
+}
+export function crearActividad(db, ctx, id, pid, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const x = producto(db, p, pid);
+  const d = datosActividad({ nombre: '', ...body });
+  const orden = (db.prepare('SELECT COALESCE(MAX(orden), -1) + 1 AS o FROM proyecto_actividades WHERE producto_id = ?').get(x.id) || {}).o || 0;
+  let nuevo;
+  tx(db, () => {
+    const r = db.prepare(`INSERT INTO proyecto_actividades (tenant_id, proyecto_id, producto_id, orden, nombre, etapa, costo, en_mga)
+      VALUES (?,?,?,?,?,?,?,0)`).run(ctx.tenant.id, p.id, x.id, orden, d.nombre, d.etapa || '', d.costo ?? null);
+    nuevo = Number(r.lastInsertRowid);
+    tocar(db, ctx, p);
+  });
+  return { proyectoId: p.id, id: nuevo, producto: x.nombre, despues: d };
+}
+export function editarActividad(db, ctx, id, aid, body) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const a = actividad(db, p, aid);
+  const d = diferencias(a, datosActividad(body));
+  if ('productoId' in body && Number(body.productoId) !== a.producto_id) {
+    const destino = producto(db, p, body.productoId);   // mover la actividad a otro producto del mismo proyecto
+    d.producto_id = [a.producto_id, destino.id];
+  }
+  if (Object.keys(d).length) tx(db, () => { actualizar(db, 'proyecto_actividades', a.id, d); tocar(db, ctx, p); });
+  return { proyectoId: p.id, id: a.id, cambios: d };
+}
+export function quitarActividad(db, ctx, id, aid) {
+  const p = proyecto(db, ctx, id); exigir(ctx, p);
+  const a = actividad(db, p, aid);
+  if (db.prepare('SELECT 1 FROM actividad_fuentes WHERE actividad_id = ? LIMIT 1').get(a.id))
+    throw new ErrorUsuario('La actividad tiene fuentes de financiación (y posiblemente ejecución); no se puede quitar.', 409);
+  tx(db, () => { db.prepare('DELETE FROM proyecto_actividades WHERE id = ?').run(a.id); tocar(db, ctx, p); });
+  return { proyectoId: p.id, id: a.id, antes: { nombre: a.nombre, etapa: a.etapa, costo: a.costo } };
+}
+
+export const puedeVer = (ctx) => puede(ctx.roles, 'proyecto.ver');
