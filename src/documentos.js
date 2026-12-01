@@ -1,4 +1,4 @@
-// Documentos del proyecto por vigencia (POAI), con las mismas carpetas que SAP usa para el trámite:
+// Documentos del proyecto por vigencia (POAI), con las mismas carpetas que sistema financiero usa para el trámite:
 // 1 Carta de presentación · 2 Verificación de requisitos · 3 Viabilidad · 4 Documento técnico · 5 Presupuesto · 6 MGA · 7 Anexos
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
@@ -87,7 +87,7 @@ export function quitar(db, ctx, docId) {
 
 // ---- Carga masiva: varios archivos de una vez; la carpeta, el proyecto y la vigencia salen del nombre del archivo ----
 // Convención de la Gobernación: «1 CARTA 102500-2027.pdf», «2 VERIF REQ 102500-2027.pdf», «3 VIABILIDAD 102500-2027.pdf»,
-// «4. DOC TECNICO PI32-102505.pdf», «6 MGA 102491.pdf»… (número de carpeta, tipo, número PI de SAP y vigencia).
+// «4. DOC TECNICO PI32-102505.pdf», «6 MGA 102491.pdf»… (número de carpeta, tipo, número PI del sistema financiero y vigencia).
 const PALABRAS = [[1, /\bcarta/i], [2, /\bverif/i], [3, /\bviabil/i], [4, /\b(doc(umento)?\.?\s*t[eé]cnico|t[eé]cnico)/i], [5, /\bpresupuesto|\bppto/i], [6, /\bmga\b/i], [7, /\banexo/i]];
 export function detectar(nombre) {
   const base = String(nombre || '').replace(/\.[a-z0-9]{2,5}$/i, '');

@@ -1,6 +1,6 @@
 // Visto bueno (VoBo) del viabilizador:
 //  - "registro": la ficha del proyecto (datos, árbol, productos, actividades, homologación, fuentes).
-//  - "mes": la ejecución presupuestal de un mes (definitivo, obligaciones y pagos de todas sus fuentes), cargada de SAP o a mano.
+//  - "mes": la ejecución presupuestal de un mes (definitivo, obligaciones y pagos de todas sus fuentes), cargada del sistema financiero o a mano.
 // Si algo cambia después del VoBo, vuelve a quedar pendiente. Nadie puede dar VoBo a cambios propios.
 import { ErrorUsuario } from './servicios.js';
 import { puede } from './permisos.js';
@@ -25,7 +25,7 @@ export function estadoRegistro(db, tenantId, p) {
 
 // Meses con ejecución registrada en el proyecto (todas las fuentes), con su estado de VoBo
 export function estadoMeses(db, tenantId, proyectoId) {
-  // Actividad × fuente (manual o SAP) y, si no hay, la ejecución por producto del presupuesto municipal
+  // Actividad × fuente (manual o sistema financiero) y, si no hay, la ejecución por producto del presupuesto municipal
   const act = db.prepare(`SELECT e.vigencia, e.mes, MAX(e.actualizado_en) en, COUNT(*) filas,
       SUM(CASE WHEN e.origen LIKE 'sap:%' THEN 1 ELSE 0 END) sap, SUM(e.definitivo) d, SUM(e.compromisos) c, SUM(e.obligaciones) o, SUM(e.pagos) p
     FROM fuente_ejecucion e JOIN actividad_fuentes f ON f.id = e.fuente_id WHERE e.tenant_id = ? AND f.proyecto_id = ?
@@ -43,7 +43,7 @@ export function estadoMeses(db, tenantId, proyectoId) {
   return meses.map((m) => {
     const last = ultimo(db, tenantId, proyectoId, 'mes', m.vigencia, m.mes);
     return { vigencia: m.vigencia, mes: m.mes, nombre: CORE.MESES[m.mes - 1] + ' ' + m.vigencia, estado: estado(last, m.en), ultimo: resumen(last),
-      cambioEn: m.en, origen: m.fuenteDatos === 'productos' ? 'Presupuesto municipal (por producto)' : m.sap === m.filas ? 'SAP' : m.sap ? 'SAP y manual' : 'manual',
+      cambioEn: m.en, origen: m.fuenteDatos === 'productos' ? 'Presupuesto municipal (por producto)' : m.sap === m.filas ? 'Ejecución presupuestal' : m.sap ? 'Ejecución y manual' : 'manual',
       definitivo: m.d, compromisos: m.c, obligaciones: m.o, pagos: m.p, presupuesto: m.presupuesto || null };
   });
 }

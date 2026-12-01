@@ -3,7 +3,7 @@
 //     → actividades
 //         → fuentes de financiación (fondo + elemento PEP del sistema financiero)
 //             → ejecución mensual: definitivo, obligaciones y pagos ACUMULADOS al corte de cada mes
-// Con PEP + fondo, la importación del reporte de ejecución presupuestal (SAP Z080) llena los meses sola.
+// Con PEP + fondo, la importación del reporte de ejecución presupuestal (Z080) llena los meses sola.
 import { ErrorUsuario } from './servicios.js';
 import { puede } from './permisos.js';
 import { CORE } from './importar.js';
@@ -267,7 +267,7 @@ export function guardarFuente(db, ctx, p, actividadId, body, fuenteId) {
   const id = Number(r.lastInsertRowid);
   if (defin != null) fijarDefinitivo(db, ctx.tenant.id, id, vig, defin, 'manual');
   asignarCodigosElemento(db, ctx.tenant.id, p.id);
-  // Si ya hay un corte SAP importado con ese PEP + fondo, se llena de una vez
+  // Si ya hay un corte sistema financiero importado con ese PEP + fondo, se llena de una vez
   const llenados = d.pep ? aplicarSapAFuente(db, ctx.tenant.id, id) : 0;
   return { id, actividad: a.nombre, despues: d, llenados };
 }
@@ -336,7 +336,7 @@ export function avisosCoherencia(db, fuenteId, vigencia) {
   return avisos;
 }
 
-// ---- Automatización: llevar los cortes SAP importados a las fuentes vinculadas por PEP + fondo ----
+// ---- Automatización: llevar los cortes sistema financiero importados a las fuentes vinculadas por PEP + fondo ----
 function sumaSap(db, tenantId, pep, fondo, vigencia, mes) {
   // la fuente del banco puede tener el código del fondo ("121000") o la máscara ("1.2.1.0.00")
   return db.prepare(`SELECT COUNT(*) n, SUM(definitivo) d, SUM(compromisos) c, SUM(obligaciones) o, SUM(pagos) p, MAX(import_id) imp FROM sap_ejecucion
@@ -488,7 +488,7 @@ export function aplicarCorteFuentes(db, tenantId, vigencia, mes, importId) {
 
 // ---- Código de elemento del banco (propio, permanente) para cada registro actividad × fuente ----
 // <código del proyecto>/<objetivo>/<producto>/<actividad 2 díg.>/<fuente 2 díg.>. El código del proyecto es el código PI si se
-// conoce (p. ej. PI32-102590), si no "BP-" + BPIN. No depende de SAP: el PEP del sistema financiero es solo una referencia.
+// conoce (p. ej. PI32-102590), si no "BP-" + BPIN. No depende del sistema financiero: el PEP del sistema financiero es solo una referencia.
 export function asignarCodigosElemento(db, tenantId, proyectoId) {
   const p = db.prepare('SELECT id, bpin, codigo_pi, codigo_banco FROM proyectos WHERE id = ? AND tenant_id = ?').get(proyectoId, tenantId);
   if (!p) return 0;

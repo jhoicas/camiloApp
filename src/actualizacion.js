@@ -19,17 +19,17 @@ const txt = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const norm = (s) => txt(s, 2000).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const LARGO = { nombreProyecto: 300, objetivo: 2000, objetivoEspecifico: 600, nombre: 400, unidad: 160, indicador: 400, etapa: 60 };
 const ETAPAS = ['Preinversión', 'Inversión', 'Operación'];
-// Campos de la tarea en SAP PPM (pestaña «Datos Plan de Desarrollo» y «Datos básicos»): campo de la API → [columna, largo, valores permitidos]
-export const CAMPOS_SAP = {
-  sapNumero: ['sap_numero', 20], sapClasificacion: ['sap_clasificacion', 10], sapStatus: ['sap_status', 40],
+// Campos de la tarea en el sistema financiero PPM (pestaña «Datos Plan de Desarrollo» y «Datos básicos»): campo de la API → [columna, largo, valores permitidos]
+export const CAMPOS_TAREA = {
+  numeroTarea: ['sap_numero', 20], clasificacion: ['sap_clasificacion', 10], estadoTarea: ['sap_status', 40],
   fechaInicio: ['fecha_inicio', 10], fechaFin: ['fecha_fin', 10],
-  ccpet: ['ccpet', 40], politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
+  politicaPublica: ['politica_publica', 2, ['SI', 'NO']], tipoGasto: ['tipo_gasto', 3, ['FBK', 'GO']],
   pasivoExigible: ['pasivo_exigible', 60], gastoSocial: ['gasto_social', 60], presupuestoParticipativo: ['presupuesto_participativo', 60],
   tipoInversion: ['tipo_inversion', 60], trazador01: ['trazador_01', 120], trazador02: ['trazador_02', 120], trazador03: ['trazador_03', 120],
   trazador04: ['trazador_04', 120], trazador05: ['trazador_05', 120],
 };
-// Lo que la revisión exige completar en SAP (hallazgo «Completar los campos de información»); la meta y la fuente/fondo se revisan aparte
-const OBLIGATORIOS_SAP = [['costo', 'Costo actividad'], ['ccpet', 'Tipo de gasto CCPET'], ['politica_publica', 'Política pública línea estratégica'],
+// Lo que la revisión exige completar en el sistema financiero (hallazgo «Completar los campos de información»); la meta y la fuente/fondo se revisan aparte
+const OBLIGATORIOS = [['costo', 'Costo actividad'], ['politica_publica', 'Política pública línea estratégica'],
   ['tipo_gasto', 'Gasto FBK/GO'], ['gasto_social', 'Gasto social']];
 
 function numero(v, campo) {
@@ -99,14 +99,14 @@ export function vista(db, ctx, id, vigenciaPedida) {
     FROM actividad_fuentes f LEFT JOIN fuente_definitivo d ON d.fuente_id = f.id AND d.vigencia = ?
     WHERE f.proyecto_id = ? ORDER BY f.id`).all(vigencia, vigencia, p.id);
   const corte = db.prepare('SELECT compromisos, obligaciones, pagos, origen FROM fuente_ejecucion WHERE fuente_id = ? AND vigencia = ? AND mes = ?');
-  // Vigencias en que cada actividad tiene valor (definitivo o ejecución): como en SAP, cada tarea pertenece a una vigencia
+  // Vigencias en que cada actividad tiene valor (definitivo o ejecución): como en el sistema financiero, cada tarea pertenece a una vigencia
   const vigsAct = new Map();
   db.prepare(`SELECT f.actividad_id AS a, d.vigencia AS v FROM fuente_definitivo d JOIN actividad_fuentes f ON f.id = d.fuente_id WHERE f.proyecto_id = ?
     UNION SELECT f.actividad_id, e.vigencia FROM fuente_ejecucion e JOIN actividad_fuentes f ON f.id = e.fuente_id WHERE f.proyecto_id = ?`).all(p.id, p.id)
     .forEach((r) => { if (!vigsAct.has(r.a)) vigsAct.set(r.a, new Set()); vigsAct.get(r.a).add(r.v); });
   const fuentesDe = (aid) => fts.filter((f) => f.actividad_id === aid).map((f) => {
     const c = f.ult_mes ? corte.get(f.id, vigencia, f.ult_mes) : null;
-    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep, ccpet: f.ccpet_codigo,
+    return { id: f.id, elemento: f.codigo_elemento, codigo: f.fuente_codigo, nombre: f.fuente_nombre, pep: f.pep,
       definitivo: f.def_vig, origen: f.def_origen || '', mes: f.ult_mes || null,
       compromisos: c ? c.compromisos : null, obligaciones: c ? c.obligaciones : null, pagos: c ? c.pagos : null, origenEjecucion: c ? c.origen : '' };
   });
@@ -143,12 +143,12 @@ export function vista(db, ctx, id, vigenciaPedida) {
     if (!grupos.has(k)) grupos.set(k, []);
     const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
       id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0,
-      sap: Object.fromEntries(Object.entries(CAMPOS_SAP).map(([k, [col]]) => [k, a[col] || ''])),
+      ficha: Object.fromEntries(Object.entries(CAMPOS_TAREA).map(([k, [col]]) => [k, a[col] || ''])),
       vigencia: a.vigencia || null,
       vigencias: a.vigencia ? [a.vigencia] : [...(vigsAct.get(a.id) || [])].sort(),
       enVigencia: a.vigencia ? a.vigencia === vigencia : (!vigsAct.has(a.id) || vigsAct.get(a.id).has(vigencia)),
-      // Campos que faltan para tener la tarea completa en SAP (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
-      faltantes: OBLIGATORIOS_SAP.filter(([col]) => col === 'costo' ? !(a.costo > 0) : !a[col]).map(([, t]) => t)
+      // Campos que faltan para tener la tarea completa en el sistema financiero (incluye la meta del plan, que se hereda del producto, y la fuente/fondo)
+      faltantes: OBLIGATORIOS.filter(([col]) => col === 'costo' ? !(a.costo > 0) : !a[col]).map(([, t]) => t)
         .concat(x.meta_key || x.meta_transcripcion ? [] : ['Meta del plan']).concat(a.fuentes ? [] : ['Fondo (fuente)']),
       piip: a.piip_id || a.piip_vigente != null ? { id: a.piip_id, vigente: a.piip_vigente, obligado: a.piip_obligado } : null }))
       .map((a) => {
@@ -168,13 +168,13 @@ export function vista(db, ctx, id, vigenciaPedida) {
   return {
     proyecto: { id: p.id, bpin: p.bpin, codigoPi: p.codigo_pi || '', nombre: p.nombre, objetivo: p.objetivo, dependencia: p.dependencia, estado: p.estado,
       costoTotal: p.costo_total, costoActividades: costo, actualizadoEn: p.actualizado_en },
-    objetivos, etapas: ETAPAS, camposSap: Object.keys(CAMPOS_SAP), vigencia, vigencias: cuatrienio(vigencia),
+    objetivos, etapas: ETAPAS, camposTarea: Object.keys(CAMPOS_TAREA), vigencia, vigencias: cuatrienio(vigencia),
     definitivo: objetivos.reduce((s, o) => s + o.productos.reduce((t, x) => t + x.definitivo, 0), 0),
     resumen: { objetivos: objetivos.filter((o) => o.texto).length, productos: prods.length, actividades: acts.length,
       productosSinActividades: objetivos.flatMap((o) => o.productos).filter((x) => !x.actividades.length).length,
       productosSinMeta: prods.filter((x) => !(x.meta > 0)).length, productosSinHomologar: prods.filter((x) => !x.meta_key && !x.meta_transcripcion).length, sinObjetivoEspecifico: (grupos.get('') || []).length,
       actividadesSinFuente: acts.filter((a) => !a.fuentes).length,
-      actividadesIncompletasSap: objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).filter((a) => a.faltantes.length).length,
+      actividadesIncompletas: objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).filter((a) => a.faltantes.length).length,
       piip: (() => { const L = objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades);
         return { periodo: piipPer ? piipPer.periodo : null, conPiip: L.filter((a) => a.comparativo).length, conDiferencias: L.filter((a) => a.comparativo && !a.comparativo.cuadra).length,
           sinPiip: L.filter((a) => !a.piip).length }; })() },
@@ -261,11 +261,10 @@ function datosActividad(body) {
   if ('nombre' in body) { d.nombre = txt(body.nombre, LARGO.nombre); if (!d.nombre) throw new ErrorUsuario('Escribe el nombre de la actividad.'); }
   if ('etapa' in body) { d.etapa = txt(body.etapa, LARGO.etapa); if (d.etapa && !ETAPAS.includes(d.etapa)) throw new ErrorUsuario('Etapa inválida.'); }
   if ('costo' in body) d.costo = numero(body.costo, 'costo');
-  for (const [k, [col, max, valores]] of Object.entries(CAMPOS_SAP)) {
+  for (const [k, [col, max, valores]] of Object.entries(CAMPOS_TAREA)) {
     if (!(k in body)) continue;
     let v = txt(body[k], max);
-    if (k === 'sapNumero') v = v.replace(/\D/g, '');
-    if (k === 'ccpet' && v && !/^[\d.]+$/.test(v)) throw new ErrorUsuario('El tipo de gasto CCPET solo lleva números y puntos (p. ej. 2320202009).');
+    if (k === 'numeroTarea') v = v.replace(/\D/g, '');
     if ((k === 'fechaInicio' || k === 'fechaFin') && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ErrorUsuario('Fecha inválida (use AAAA-MM-DD).');
     if (valores) { v = v.toUpperCase(); if (v && !valores.includes(v)) throw new ErrorUsuario('Valor no permitido en «' + k + '»: use ' + valores.join(' o ') + '.'); }
     d[col] = v;
@@ -362,9 +361,9 @@ export function ejecucionVsPiip(db, ctx, vigenciaPedida) {
       sinPiip: proyectos.filter((p) => p.estado === 'sin_piip').length } };
 }
 
-// ---- Radicación inicial: crea las actividades de la vigencia siguiente (como las tareas nuevas en SAP) ----
+// ---- Radicación inicial: crea las actividades de la vigencia siguiente (como las tareas nuevas en el sistema financiero) ----
 // Copia las actividades de la vigencia «desde» a la vigencia «hacia»: mismo producto, nombre, etapa, costo y datos del plan de desarrollo.
-// No copia fondos ni valores (llegan con el presupuesto de la nueva vigencia) ni el número, status y fechas de la tarea en SAP.
+// No copia fondos ni valores (llegan con el presupuesto de la nueva vigencia) ni el número, status y fechas de la tarea en el sistema financiero.
 export function radicacionInicial(db, ctx, id, body) {
   const p = proyecto(db, ctx, id); exigir(ctx, p);
   const desde = vigenciaValida(body.desde), hacia = vigenciaValida(body.hacia);
@@ -374,8 +373,8 @@ export function radicacionInicial(db, ctx, id, body) {
   const v = vista(db, ctx, p.id, desde);
   const origen = v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades.filter((a) => a.enVigencia).map((a) => ({ a, x })));
   if (!origen.length) throw new ErrorUsuario('No hay actividades de la vigencia ' + desde + ' para radicar en ' + hacia + '.');
-  const sinSap = ['sap_numero', 'sap_status', 'fecha_inicio', 'fecha_fin'];
-  const cols = Object.values(CAMPOS_SAP).map(([c]) => c).filter((c) => !sinSap.includes(c));
+  const sinCopiar = ['sap_numero', 'sap_status', 'fecha_inicio', 'fecha_fin'];
+  const cols = Object.values(CAMPOS_TAREA).map(([c]) => c).filter((c) => !sinCopiar.includes(c));
   const creadas = [];
   tx(db, () => {
     for (const { a } of origen) {

@@ -78,17 +78,17 @@ test('estructura: objetivo general, objetivos específicos, productos y activida
     // Ficha de la tarea en SAP («Datos Plan de Desarrollo»): lo que falta se reporta
     let va = (await fo.get('/api/actualizacion/' + p.id)).json();
     let aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
-    assert.ok(aa.faltantes.includes('Tipo de gasto CCPET') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fondo (fuente)'));
-    r = await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { sapNumero: '00000000000000043882', sapClasificacion: '00030', ccpet: '2320202009', tipoGasto: 'go', politicaPublica: 'si',
-      gastoSocial: 'SI', tipoInversion: 'Inversión', presupuestoParticipativo: 'N/A', pasivoExigible: 'No aplica', trazador01: 'No aplica', fechaInicio: '2026-07-28', fechaFin: '2027-12-31', sapStatus: 'Creado' });
+    assert.ok(aa.faltantes.includes('Gasto social') && aa.faltantes.includes('Gasto FBK/GO') && aa.faltantes.includes('Fondo (fuente)'));
+    r = await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, { numeroTarea: '00000000000000043882', clasificacion: '00030', tipoGasto: 'go', politicaPublica: 'si',
+      gastoSocial: 'SI', tipoInversion: 'Inversión', presupuestoParticipativo: 'N/A', pasivoExigible: 'No aplica', trazador01: 'No aplica', fechaInicio: '2026-07-28', fechaFin: '2027-12-31', estadoTarea: 'Creado' });
     assert.equal(r.statusCode, 200);
     assert.deepEqual(r.json().cambios.tipo_gasto, ['', 'GO']);
-    for (const malo of [{ tipoGasto: 'XX' }, { ccpet: 'abc' }, { politicaPublica: 'tal vez' }, { fechaInicio: '28/07/2026' }, { fechaInicio: '2028-01-01', fechaFin: '2027-01-01' }])
+    for (const malo of [{ tipoGasto: 'XX' }, { politicaPublica: 'tal vez' }, { fechaInicio: '28/07/2026' }, { fechaInicio: '2028-01-01', fechaFin: '2027-01-01' }])
       assert.equal((await fo.post('/api/actualizacion/' + p.id + '/actividades/' + aid, malo)).statusCode, 400, JSON.stringify(malo));
     va = (await fo.get('/api/actualizacion/' + p.id)).json();
     aa = va.objetivos.flatMap((o) => o.productos).flatMap((y) => y.actividades).find((y) => y.id === aid);
-    assert.equal(aa.sap.ccpet, '2320202009');
-    assert.equal(aa.sap.politicaPublica, 'SI');
+    assert.equal(aa.ficha.numeroTarea, '00000000000000043882');
+    assert.equal(aa.ficha.politicaPublica, 'SI');
     assert.deepEqual(aa.faltantes, ['Meta del plan', 'Fondo (fuente)']);
 
     // La misma actividad con dos fuentes = dos filas (se repite la actividad por fuente), con definitivo de la vigencia
@@ -134,7 +134,7 @@ test('radicación inicial: crea las actividades de la vigencia siguiente, como l
     const p = await proyectoMga(fo);
     let v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
     const a = v.objetivos[0].productos[0].actividades[0];
-    await fo.post('/api/actualizacion/' + p.id + '/actividades/' + a.id, { ccpet: '2320202009', sapNumero: '43882', tipoGasto: 'GO' });
+    await fo.post('/api/actualizacion/' + p.id + '/actividades/' + a.id, { gastoSocial: 'SI', numeroTarea: '43882', tipoGasto: 'GO' });
     assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '1', nombre: 'SGP', definitivo: 100, vigencia: 2026 })).statusCode, 200);
     const total = v.resumen.actividades;
     let r = await fo.post('/api/actualizacion/' + p.id + '/radicacion-inicial', { desde: 2026, hacia: 2027 });
@@ -147,8 +147,8 @@ test('radicación inicial: crea las actividades de la vigencia siguiente, como l
     const copia = en27.find((y) => y.nombre === a.nombre);
     assert.equal(copia.vigencia, 2027);
     assert.deepEqual(copia.fuentes, []);                 // sin fondos ni valores
-    assert.equal(copia.sap.ccpet, '2320202009');         // conserva los datos del plan de desarrollo
-    assert.equal(copia.sap.sapNumero, '');               // la tarea nueva tiene su propio número en SAP
+    assert.equal(copia.ficha.gastoSocial, 'SI');         // conserva los datos del plan de desarrollo
+    assert.equal(copia.ficha.numeroTarea, '');               // la tarea nueva tiene su propio número en SAP
     v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
     assert.equal(v.objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades).filter((y) => y.enVigencia).length, total);
     // Una actividad nueva queda en la vigencia indicada

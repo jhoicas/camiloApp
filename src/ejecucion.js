@@ -1,4 +1,4 @@
-// Lectura del reporte de ejecución presupuestal por elemento PEP (SAP transacción Z080 u otro sistema
+// Lectura del reporte de ejecución presupuestal por elemento PEP (sistema financiero transacción Z080 u otro sistema
 // financiero con columnas equivalentes). Cada fila: fondo (fuente), elemento PEP, BPIN, meta producto,
 // presupuesto definitivo, obligaciones y pagos ACUMULADOS al corte del reporte.
 import { createRequire } from 'node:module';
@@ -141,7 +141,7 @@ export function leerEjecucion(sheets, override) {
     if (p) return p;
     const f = leerPorFuente(sheets);
     if (f) return f;
-    throw new Error('No se reconoció el reporte. Se aceptan dos formatos: (1) por elemento PEP con fondo, presupuesto definitivo, obligaciones y pagos (SAP Z080); (2) por producto con BPIN, código de producto, presupuesto definitivo, obligaciones y pagos (ejecución del municipio o cruce con SPI); (3) por proyecto × fuente con BPIN, máscara o código de fondo, fuente, presupuesto, compromisos, obligaciones y pagos.');
+    throw new Error('No se reconoció el reporte. Se aceptan dos formatos: (1) por elemento PEP con fondo, presupuesto definitivo, obligaciones y pagos (Z080); (2) por producto con BPIN, código de producto, presupuesto definitivo, obligaciones y pagos (ejecución del municipio o cruce con SPI); (3) por proyecto × fuente con BPIN, máscara o código de fondo, fuente, presupuesto, compromisos, obligaciones y pagos.');
   }
 }
 

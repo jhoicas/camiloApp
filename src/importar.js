@@ -23,7 +23,7 @@ export const CORE = require('./core/core.cjs');
 export const TIPOS = {
   anexo: { nombre: 'Anexo 1 – Matriz de seguimiento del PDM', permiso: 'pdm.importar' },
   piip:  { nombre: 'PIIP – Proyecto seguimiento actividades acumulado', permiso: 'piip.importar' },
-  ejecucion: { nombre: 'Ejecución presupuestal por elemento PEP (SAP Z080)', permiso: 'ejecucion.importar' },
+  ejecucion: { nombre: 'Ejecución presupuestal por elemento PEP (Z080)', permiso: 'ejecucion.importar' },
   presupuesto: { nombre: 'Presupuesto detallado del proyecto (actividad × fuente)', permiso: 'ejecucion.importar' },
   pdt: { nombre: 'Plan de Desarrollo Territorial (base de metas de producto)', permiso: 'pdm.importar' },
 };
@@ -87,7 +87,7 @@ export function previsualizar(db, ctx, tipo, archivo, buf, uploadsDir, opciones 
     if (corte && m.vigencia && corte.vigencia !== m.vigencia) corte = { vigencia: m.vigencia, mes: corte.vigencia < m.vigencia ? 1 : 12 };
     periodo = corte ? corte.vigencia + '-' + String(corte.mes).padStart(2, '0') : null;
     const p = m.bpin ? db.prepare('SELECT id, nombre FROM proyectos WHERE tenant_id = ? AND bpin = ?').get(ctx.tenant.id, m.bpin) : null;
-    // Solo se emparejan actividades de la vigencia del presupuesto (o sin vigencia propia): cada vigencia tiene sus actividades, como en SAP
+    // Solo se emparejan actividades de la vigencia del presupuesto (o sin vigencia propia): cada vigencia tiene sus actividades, como en el sistema financiero
     const acts = p ? db.prepare('SELECT id, nombre FROM proyecto_actividades WHERE tenant_id = ? AND proyecto_id = ? AND (vigencia IS NULL OR ? IS NULL OR vigencia = ?)')
       .all(ctx.tenant.id, p.id, corte ? corte.vigencia : null, corte ? corte.vigencia : null) : [];
     const nombres = [...new Set(data.filas.map((f) => f.actividad))];
@@ -361,7 +361,7 @@ export function vistaPiip(db, tenantId, periodo) {
   return { periodos: ps.map((id) => ({ id, nombre: CORE.pName(id) })), periodo: p, periodoNombre: CORE.pName(p), corte: per.corte, archivo: per.archivo, mesAnterior: !!prev, bpins };
 }
 
-// Fuentes de financiación del municipio: hoja Fuentes del Anexo 1 + último corte del reporte de ejecución (SAP) por fondo
+// Fuentes de financiación del municipio: hoja Fuentes del Anexo 1 + último corte del reporte de ejecución por fondo
 export function vistaFuentes(db, tenantId) {
   const v = db.prepare('SELECT i.data_json, i.archivo FROM pdm_vigente p JOIN imports i ON i.id = p.import_id WHERE p.tenant_id = ? AND i.tenant_id = ?').get(tenantId, tenantId);
   const anexo = v ? { archivo: v.archivo, corte: JSON.parse(v.data_json).corte, filas: JSON.parse(v.data_json).fuentes || [] } : null;
