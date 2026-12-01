@@ -154,3 +154,32 @@ test('al lado de cada producto: la meta del plan que homologa, sugerencias por c
     assert.deepEqual(vc.metasPlan, []);
   } finally { await fin(); }
 });
+
+test('comparativo con PIIP: lo rendido en PIIP frente a la ejecución presupuestal del banco, por actividad', async () => {
+  const { app, sesion, fin } = await entorno();
+  try {
+    const { piipDemo } = await import('../scripts/demo-files.js');
+    const fo = await sesion('formulador@demo.test');
+    const p = await proyectoMga(fo);
+    let v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    assert.equal(v.resumen.piip.periodo, null);
+    // Simula lo que deja la carga del reporte PIIP en una actividad y registra la misma actividad en el banco con otro valor
+    const a = v.objetivos[0].productos[0].actividades[0];
+    app.db.prepare("UPDATE proyecto_actividades SET piip_id = 'A-1', piip_vigente = 1000000, piip_obligado = 400000 WHERE id = ?").run(a.id);
+    const pl = await sesion('planeacion@demo.test');
+    const r = (await pl.subir('/api/imports/piip', 'piip.xlsx', piipDemo(10))).json();
+    assert.equal((await pl.post('/api/imports/' + r.id + '/confirmar')).statusCode, 200);
+    app.db.prepare("UPDATE proyecto_actividades SET piip_id = 'A-1', piip_vigente = 1000000, piip_obligado = 400000 WHERE id = ?").run(a.id);
+    assert.equal((await fo.post('/api/proyectos/' + p.id + '/actividades/' + a.id + '/fuentes', { codigo: '1.2.3', nombre: 'SGP', definitivo: 1000000, vigencia: 2026 })).statusCode, 200);
+    v = (await fo.get('/api/actualizacion/' + p.id + '?vigencia=2026')).json();
+    const x = v.objetivos[0].productos[0].actividades.find((y) => y.id === a.id);
+    assert.deepEqual(x.piip, { id: 'A-1', vigente: 1000000, obligado: 400000 });
+    assert.equal(x.banco.definitivo, 1000000);
+    assert.equal(x.comparativo.definitivo, 0);
+    assert.equal(x.comparativo.obligaciones, -400000);   // el banco aún no tiene obligaciones: la diferencia es todo lo rendido en PIIP
+    assert.equal(x.comparativo.cuadra, false);
+    assert.ok(v.resumen.piip.conDiferencias >= 1);
+    assert.ok(v.resumen.piip.periodo);
+    assert.ok(v.resumen.piip.conPiip >= 1);
+  } finally { await fin(); }
+});

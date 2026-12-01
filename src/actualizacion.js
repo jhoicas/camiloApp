@@ -110,12 +110,28 @@ export function vista(db, ctx, id, vigenciaPedida) {
       coincideCatalogo: !!(x.codigo_catalogo && (x.meta_codigo || (m && m.c)) === x.codigo_catalogo) };
   };
   const sugeridas = (x) => x.meta_key || !x.codigo_catalogo ? [] : (anexo.metas || []).filter((m) => m.c === x.codigo_catalogo).slice(0, 5).map((m) => ({ key: m.k, codigoProducto: m.c, texto: m.m, linea: m.l }));
+  // Comparativo con PIIP: lo rendido en PIIP (último reporte «Proyecto seguimiento actividades acumulado» cargado)
+  // frente a lo que trae la ejecución presupuestal en el banco, por actividad
+  const piipPer = db.prepare('SELECT periodo FROM piip_periodos WHERE tenant_id = ? ORDER BY periodo DESC LIMIT 1').get(ctx.tenant.id);
+  // Si PIIP trae un valor y el banco no, la diferencia es todo lo rendido en PIIP (falta cargar la ejecución en el banco)
+  const dif = (a, b) => (b == null ? null : Math.round(((a || 0) - b) * 100) / 100);
+  const comparar = (banco, piip) => {
+    if (!piip) return null;
+    const d = { definitivo: dif(banco.definitivo, piip.vigente), obligaciones: dif(banco.obligaciones, piip.obligado) };
+    return { ...d, cuadra: Math.abs(d.definitivo || 0) < 1 && Math.abs(d.obligaciones || 0) < 1 };
+  };
   const grupos = new Map();   // objetivo específico (texto) → productos, en el orden en que aparecen
   for (const x of prods) {
     const k = txt(x.objetivo_especifico, LARGO.objetivoEspecifico);
     if (!grupos.has(k)) grupos.set(k, []);
     const actividades = acts.filter((a) => a.producto_id === x.id).map((a) => ({
-      id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0 }));
+      id: a.id, nombre: a.nombre, etapa: a.etapa, costo: a.costo, enMga: !!a.en_mga, fuentes: fuentesDe(a.id), quitable: a.fuentes === 0,
+      piip: a.piip_id || a.piip_vigente != null ? { id: a.piip_id, vigente: a.piip_vigente, obligado: a.piip_obligado } : null }))
+      .map((a) => {
+        const suma = (k) => a.fuentes.some((f) => f[k] != null) ? a.fuentes.reduce((t, f) => t + (f[k] || 0), 0) : null;
+        const banco = { definitivo: suma('definitivo'), compromisos: suma('compromisos'), obligaciones: suma('obligaciones'), pagos: suma('pagos') };
+        return { ...a, banco, comparativo: comparar(banco, a.piip) };
+      });
     grupos.get(k).push({
       id: x.id, nombre: x.nombre, meta: x.meta, unidad: x.unidad, indicador: x.indicador, costo: x.costo, codigoCatalogo: x.codigo_catalogo, enMga: !!x.en_mga,
       metaPlan: metaPlan(x), sugeridas: sugeridas(x),
@@ -133,7 +149,10 @@ export function vista(db, ctx, id, vigenciaPedida) {
     resumen: { objetivos: objetivos.filter((o) => o.texto).length, productos: prods.length, actividades: acts.length,
       productosSinActividades: objetivos.flatMap((o) => o.productos).filter((x) => !x.actividades.length).length,
       productosSinMeta: prods.filter((x) => !(x.meta > 0)).length, productosSinHomologar: prods.filter((x) => !x.meta_key && !x.meta_transcripcion).length, sinObjetivoEspecifico: (grupos.get('') || []).length,
-      actividadesSinFuente: acts.filter((a) => !a.fuentes).length },
+      actividadesSinFuente: acts.filter((a) => !a.fuentes).length,
+      piip: (() => { const L = objetivos.flatMap((o) => o.productos).flatMap((x) => x.actividades);
+        return { periodo: piipPer ? piipPer.periodo : null, conPiip: L.filter((a) => a.comparativo).length, conDiferencias: L.filter((a) => a.comparativo && !a.comparativo.cuadra).length,
+          sinPiip: L.filter((a) => !a.piip).length }; })() },
     editable: puedeEditar(ctx, p), fuentesEditables: puedeEjecucion(ctx, p), homologable: puedeHomologar(ctx, p),
     planCargado: !!(anexo.metas || []).length,
     // Opciones para homologar: todas las metas del plan vigente (las del mismo código de producto se ordenan primero en la pantalla)

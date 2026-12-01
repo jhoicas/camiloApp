@@ -883,12 +883,19 @@
       (ed && x.quitable ? btn('prod-quitar', 'Quitar', { pid: x.id }) : '') + '</div></td></tr>';
     const filasActividad = (x, a) => {
       const acciones = (ed ? btn('act-editar', 'Editar', { aid: a.id, pid: x.id }) + (a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') : '') + (fed ? btn('fte-nueva', '+ Fuente', { aid: a.id }) : '');
-      const nom = (i) => i === 0 ? '<b>' + esc(a.nombre) + '</b>' + (a.enMga ? '' : ' <span class="pill na">Banco</span>') + '<div class="small mut">Costo MGA ' + money(a.costo) + '</div>' : '<span class="mut small">↳ misma actividad, otra fuente</span>';
+      const nom = (i) => i === 0 ? '<b>' + esc(a.nombre) + '</b>' + (a.enMga ? '' : ' <span class="pill na">Banco</span>') + '<div class="small mut">Costo de la actividad ' + money(a.costo) + '</div>' : '<span class="mut small">↳ misma actividad, otra fuente</span>';
       if (!a.fuentes.length) return '<tr><td>' + nom(0) + '</td><td class="small">' + esc(a.etapa || '—') + '</td><td><span class="pill warn">Sin fuente</span></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td><div class="row">' + acciones + '</div></td></tr>';
+      const C = a.comparativo;
+      const celdaDif = (d) => d == null ? '<span class="mut">—</span>' : Math.abs(d) < 1 ? '<span class="pill ok">Cuadra</span>' : '<span class="pill bad">' + (d > 0 ? '+' : '') + money(d) + '</span>';
+      const filaPiip = !a.piip ? '<tr><td colspan="' + COLS + '" class="small mut" style="padding-top:0">↳ Comparativo con PIIP: la actividad no está en el reporte PIIP cargado.</td></tr>'
+        : '<tr><td class="small"><span class="lab">↳ Comparativo con PIIP</span>' + (a.piip.id ? '<br><span class="mut">Actividad PIIP ' + esc(a.piip.id) + '</span>' : '') + '</td><td></td>' +
+          '<td class="small"><b>Rendido en PIIP</b><br><span class="mut">Banco − PIIP</span></td>' +
+          '<td class="n small">' + money(a.piip.vigente) + '<br>' + celdaDif(C && C.definitivo) + '</td><td class="n small mut">—</td>' +
+          '<td class="n small">' + money(a.piip.obligado) + '<br>' + celdaDif(C && C.obligaciones) + '</td><td class="n small mut">—</td><td></td></tr>';
       return a.fuentes.map((f, i) => '<tr><td>' + nom(i) + '</td><td class="small">' + (i === 0 ? esc(a.etapa || '—') : '') + '</td><td class="small"><b>' + esc(f.nombre || f.codigo) + '</b>' + (f.nombre && f.codigo ? '<br><span class="mut">' + esc(f.codigo) + '</span>' : '') +
         (f.pep ? '<br><span class="mut">PEP ' + esc(f.pep) + '</span>' : '') + '</td><td class="n">' + money(f.definitivo) + (f.origen ? '<div class="small mut">' + esc(origenTxt(f.origen)) + '</div>' : '') +
         '</td><td class="n">' + money(f.compromisos) + '</td><td class="n">' + money(f.obligaciones) + '</td><td class="n">' + money(f.pagos) + (f.mes ? '<div class="small mut">Corte ' + esc(MESES[f.mes - 1]) + '</div>' : '') +
-        '</td><td><div class="row">' + (fed ? btn('fte-editar', 'Editar fuente', { fid: f.id, aid: a.id }) : '') + (i === 0 ? acciones : '') + '</div></td></tr>').join('');
+        '</td><td><div class="row">' + (fed ? btn('fte-editar', 'Editar fuente', { fid: f.id, aid: a.id }) : '') + (i === 0 ? acciones : '') + '</div></td></tr>').join('') + filaPiip;
     };
     const bloqueObjetivo = (o) => '<section class="card"><div class="row spread"><div><span class="lab">Objetivo específico ' + o.n + '</span><h2 style="margin:2px 0 0">' + (o.texto ? esc(o.texto) : '<span class="mut">Sin objetivo específico</span>') + '</h2></div>' +
       (ed ? '<div class="row">' + btn('obj-editar', o.texto ? 'Editar' : 'Asignar objetivo', { obj: o.n }) + btn('prod-nuevo', '+ Producto', { obj: o.n }) + '</div>' : '') + '</div>' +
@@ -902,6 +909,9 @@
         kpi('Productos (metas)', R.productos, R.productosSinMeta ? R.productosSinMeta + ' sin meta' : (R.productosSinActividades ? R.productosSinActividades + ' sin actividades' : ''), R.productosSinMeta || R.productosSinActividades) +
         kpi('Actividades', R.actividades, R.actividadesSinFuente ? R.actividadesSinFuente + ' sin fuente' : 'Todas con fuente', R.actividadesSinFuente) +
         kpi('Definitivo ' + AC.vig, short(V.definitivo), 'Costo MGA ' + short(P.costoActividades)) + '</div>' +
+      '<div class="msg ' + (!R.piip.periodo ? 'warn' : R.piip.conDiferencias ? 'bad' : 'ok') + '" style="margin-top:12px">' + (R.piip.periodo
+        ? 'Comparativo con PIIP (reporte ' + esc(R.piip.periodo) + '): ' + R.piip.conPiip + ' actividad(es) comparadas, ' + (R.piip.conDiferencias ? R.piip.conDiferencias + ' con diferencias entre lo rendido en PIIP y la ejecución presupuestal del banco' : 'todas cuadran') + (R.piip.sinPiip ? '; ' + R.piip.sinPiip + ' no aparecen en PIIP' : '') + '.'
+        : 'Aún no se ha cargado el reporte PIIP «Proyecto seguimiento actividades acumulado»: sin él no hay comparativo de lo rendido.') + '</div>' +
       (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
       '<section class="card"><div class="row spread"><div><span class="lab">Nombre del proyecto</span><h2 style="margin:2px 0 8px">' + esc(P.nombre) + '</h2><span class="lab">Objetivo general</span><p style="margin:2px 0 0">' +
         (P.objetivo ? esc(P.objetivo) : '<span class="pill warn">Sin objetivo general</span>') + '</p></div>' + (ed ? btn('proy-editar', 'Editar') : '') + '</div><div id="acform-proy"></div></section>' +
@@ -967,10 +977,10 @@
           case 'prod-editar': { const x = prodDe(ds.pid); return formulario(fila, 'Producto (meta)', camposProducto(x), (d) => post(base + '/productos/' + x.id, { ...d, meta: cantIn(d.meta) })); }
           case 'prod-quitar': { const x = prodDe(ds.pid); if (!confirm('¿Quitar el producto «' + x.nombre + '» y sus actividades? Queda en la auditoría.')) return;
             await post(base + '/productos/' + x.id + '/quitar'); return acDetalle(); }
-          case 'act-nueva': return formulario(fila, 'Nueva actividad', [{ k: 'nombre', l: 'Actividad', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo MGA', num: true }],
+          case 'act-nueva': return formulario(fila, 'Nueva actividad', [{ k: 'nombre', l: 'Actividad', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo de la actividad', num: true }],
             (d) => post(base + '/productos/' + ds.pid + '/actividades', { ...d, costo: pesosIn(d.costo) }));
           case 'act-editar': { const a = actDe(ds.aid); return formulario(fila, 'Actividad', [{ k: 'nombre', l: 'Actividad', v: a.nombre, max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: a.etapa },
-            { k: 'costo', l: 'Costo MGA', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }],
+            { k: 'costo', l: 'Costo de la actividad', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }],
             (d) => post(base + '/actividades/' + a.id, { ...d, costo: pesosIn(d.costo) })); }
           case 'act-quitar': { const a = actDe(ds.aid); if (!confirm('¿Quitar la actividad «' + a.nombre + '»? Queda en la auditoría.')) return;
             await post(base + '/actividades/' + a.id + '/quitar'); return acDetalle(); }
