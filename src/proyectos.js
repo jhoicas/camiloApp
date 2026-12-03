@@ -6,6 +6,8 @@ import { vistaPiip, CORE } from './importar.js';
 import { tx } from './db.js';
 import * as CAD from './cadena.js';
 import * as VB from './vobo.js';
+const registradoP = (db, id) => !!db.prepare("SELECT 1 FROM vobos WHERE proyecto_id = ? AND tipo = 'registro' AND decision = 'aprobado' LIMIT 1").get(Number(id));
+const BLOQ = 'El proyecto ya fue registrado: lo registrado no se modifica. Solo se pueden adicionar actividades o fuentes nuevas.';
 import { cuatrienio, vigenciaValida, vigenciaPorDefecto, programado, invertido } from './vigencias.js';
 
 export const ESTADOS = ['En formulación', 'Registrado', 'Viabilizado', 'Aprobado', 'En ejecución', 'Terminado'];
@@ -72,7 +74,7 @@ function bpinLibre(db, tenantId, bpin, idActual) {
 }
 
 // Proyectos que vienen en la hoja "Proyectos" del Anexo 1 vigente y aún no tienen ficha
-function delAnexo(db, tenantId) {
+export function delAnexo(db, tenantId) {
   const v = db.prepare(`SELECT i.data_json FROM pdm_vigente p JOIN imports i ON i.id = p.import_id WHERE p.tenant_id = ? AND i.tenant_id = ?`).get(tenantId, tenantId);
   if (!v) return { metas: [], lineas: {}, proyectos: [] };
   const a = JSON.parse(v.data_json);
@@ -125,6 +127,7 @@ function guardar(db, ctx, id, cambios) {
 export function editar(db, ctx, id, body) {
   const p = obtener(db, ctx.tenant.id, id);
   exigirEdicion(ctx, p);
+  if (registradoP(db, p.id)) throw new ErrorUsuario(BLOQ, 409);
   const d = limpiar(body || {}, true);
   if (!total(ctx.roles)) delete d.dependencia;             // la secretaría no puede pasar el proyecto a otra dependencia
   if ('bpin' in d) bpinLibre(db, ctx.tenant.id, d.bpin, p.id);
@@ -158,6 +161,7 @@ function limpiarArbol(t) {
 export function guardarArbol(db, ctx, id, arbol) {
   const p = obtener(db, ctx.tenant.id, id);
   exigirEdicion(ctx, p);
+  if (registradoP(db, p.id)) throw new ErrorUsuario(BLOQ, 409);
   const t = limpiarArbol(arbol);
   if (!t.problema) throw new ErrorUsuario('Escribe el problema central antes de guardar.');
   guardar(db, ctx, p.id, { arbol_json: JSON.stringify(t) });

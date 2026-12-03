@@ -342,6 +342,76 @@ CREATE TABLE IF NOT EXISTS pdt_metas (
 );
 CREATE INDEX IF NOT EXISTS pdt_producto ON pdt_metas(tenant_id, cod_producto);
 
+-- Meta del producto por vigencia: lo que se debe alcanzar en cada vigencia (la meta total del producto sigue en proyecto_productos.meta)
+CREATE TABLE IF NOT EXISTS producto_metas (
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  producto_id  INTEGER NOT NULL REFERENCES proyecto_productos(id) ON DELETE CASCADE,
+  vigencia     INTEGER NOT NULL,
+  meta         REAL NOT NULL,
+  actualizado_por INTEGER REFERENCES users(id),
+  actualizado_en  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (producto_id, vigencia)
+);
+
+-- Adiciones sumadas a un registro actividad × fuente existente (misma fuente): se suman al definitivo de la vigencia
+-- sin crear un elemento PEP nuevo; aquí queda el historial con su explicación
+CREATE TABLE IF NOT EXISTS fuente_adiciones (
+  id           INTEGER PRIMARY KEY,
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  fuente_id    INTEGER NOT NULL REFERENCES actividad_fuentes(id) ON DELETE CASCADE,
+  vigencia     INTEGER NOT NULL,
+  valor        REAL NOT NULL,
+  antes        REAL,
+  despues      REAL,
+  observacion  TEXT NOT NULL DEFAULT '',
+  usuario_id   INTEGER REFERENCES users(id),
+  creado_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Versiones del registro: al aprobar el registro (visto bueno) se guarda la foto de los valores definitivos por actividad × fuente.
+-- El concepto favorable de cada modificación sale de comparar una versión con la anterior.
+CREATE TABLE IF NOT EXISTS registro_versiones (
+  id           INTEGER PRIMARY KEY,
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  proyecto_id  INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  numero       INTEGER NOT NULL,
+  vobo_id      INTEGER,
+  base         INTEGER NOT NULL DEFAULT 0,      -- 1 = foto de partida (proyectos ya aprobados antes de esta función): no genera concepto
+  aprobado_por INTEGER REFERENCES users(id),
+  creado_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS registro_valores (
+  version_id   INTEGER NOT NULL REFERENCES registro_versiones(id) ON DELETE CASCADE,
+  fuente_id    INTEGER NOT NULL,
+  vigencia     INTEGER NOT NULL,
+  definitivo   REAL NOT NULL,
+  elemento     TEXT NOT NULL DEFAULT '',
+  fuente_codigo TEXT NOT NULL DEFAULT '',
+  fuente_nombre TEXT NOT NULL DEFAULT '',
+  actividad    TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (version_id, fuente_id, vigencia)
+);
+
+-- Documentos del proyecto por vigencia (POAI) en las carpetas de SAP: 1 Carta … 7 Anexos. El archivo se guarda por su SHA-256;
+-- quitar un documento lo marca como eliminado (no se borra el archivo, queda para la auditoría).
+CREATE TABLE IF NOT EXISTS proyecto_documentos (
+  id           INTEGER PRIMARY KEY,
+  tenant_id    INTEGER NOT NULL REFERENCES tenants(id),
+  proyecto_id  INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+  vigencia     INTEGER NOT NULL,
+  carpeta      INTEGER NOT NULL CHECK (carpeta BETWEEN 1 AND 7),
+  nombre       TEXT NOT NULL,
+  extension    TEXT NOT NULL,
+  tamano       INTEGER NOT NULL,
+  sha256       TEXT NOT NULL,
+  observacion  TEXT NOT NULL DEFAULT '',
+  subido_por   INTEGER REFERENCES users(id),
+  subido_en    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  eliminado_por INTEGER REFERENCES users(id),
+  eliminado_en TEXT
+);
+CREATE INDEX IF NOT EXISTS docs_proyecto ON proyecto_documentos(tenant_id, proyecto_id, vigencia, carpeta);
+
 -- Bitácora de auditoría: SOLO INSERCIÓN (los triggers impiden modificarla)
 CREATE TABLE IF NOT EXISTS audit_log (
   id          INTEGER PRIMARY KEY,
@@ -373,12 +443,38 @@ export function openDb(file) {
   if (!cols.includes('productos_json')) db.exec('ALTER TABLE proyectos ADD COLUMN productos_json TEXT');
   const pc = db.prepare('PRAGMA table_info(proyecto_productos)').all().map((c) => c.name);
   if (!pc.includes('objetivo_especifico')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN objetivo_especifico TEXT NOT NULL DEFAULT ''");
+  const yaBloqueo = db.prepare('PRAGMA table_info(proyecto_actividades)').all().some((c) => c.name === 'bloqueada');
   for (const [t, col, tipo] of [['fuente_ejecucion', 'compromisos', 'REAL'], ['sap_ejecucion', 'compromisos', 'REAL'], ['actividad_fuentes', 'ccpet_codigo', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'ccpet_nombre', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'unidad', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'cantidad', 'REAL'], ['sap_ejecucion', 'mascara', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'codigo_elemento', "TEXT NOT NULL DEFAULT ''"], ['actividad_fuentes', 'definitivo', 'REAL'], ['actividad_fuentes', 'definitivo_origen', "TEXT NOT NULL DEFAULT ''"],
     ['actividad_fuentes', 'definitivo_en', 'TEXT'], ['proyectos', 'codigo_pi', "TEXT NOT NULL DEFAULT ''"],
-    ['proyecto_actividades', 'piip_id', "TEXT NOT NULL DEFAULT ''"], ['proyecto_actividades', 'piip_vigente', 'REAL'], ['proyecto_actividades', 'piip_obligado', 'REAL']]) {
+    ['proyecto_actividades', 'piip_id', "TEXT NOT NULL DEFAULT ''"], ['proyecto_actividades', 'piip_vigente', 'REAL'], ['proyecto_actividades', 'piip_obligado', 'REAL'],
+    // Ficha de la tarea en SAP PPM: «Datos básicos» (número, clasificación, fechas, status) y «Datos Plan de Desarrollo»
+    ['proyectos', 'sap_numero', "TEXT NOT NULL DEFAULT ''"], ['proyecto_productos', 'sap_numero', "TEXT NOT NULL DEFAULT ''"],
+    ...['sap_numero', 'sap_clasificacion', 'sap_status', 'fecha_inicio', 'fecha_fin', 'ccpet', 'politica_publica', 'tipo_gasto', 'pasivo_exigible',
+      'gasto_social', 'presupuesto_participativo', 'tipo_inversion', 'trazador_01', 'trazador_02', 'trazador_03', 'trazador_04', 'trazador_05']
+      .map((c) => ['proyecto_actividades', c, "TEXT NOT NULL DEFAULT ''"]),
+    // Vigencia de la actividad (como la tarea en SAP). NULL = actividad anterior a este campo: vale para las vigencias en que tenga valor
+    ['proyecto_actividades', 'vigencia', 'INTEGER'], ['proyecto_actividades', 'origen_actividad_id', 'INTEGER'],
+    // Adición: más dinero para una misma actividad (de otra fuente o de la misma), con su explicación
+    ['actividad_fuentes', 'tipo', "TEXT NOT NULL DEFAULT 'inicial'"], ['actividad_fuentes', 'observacion', "TEXT NOT NULL DEFAULT ''"],
+    // Elemento PEP de la actividad: PI del proyecto + número del producto + orden de la actividad (o el que asigne el sistema financiero)
+    ['proyecto_actividades', 'pep', "TEXT NOT NULL DEFAULT ''"],
+    // Bloqueo al aprobar el registro: lo registrado no se edita; solo se adicionan actividades y fuentes nuevas
+    ['proyecto_actividades', 'bloqueada', 'INTEGER NOT NULL DEFAULT 0'], ['actividad_fuentes', 'bloqueada', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${tipo}`);
+  }
+  // Foto de partida para proyectos con el registro ya aprobado: los conceptos favorables comparan contra ella
+  db.prepare(`SELECT DISTINCT v.proyecto_id AS p, v.tenant_id AS t FROM vobos v WHERE v.tipo = 'registro' AND v.decision = 'aprobado'
+    AND NOT EXISTS (SELECT 1 FROM registro_versiones r WHERE r.proyecto_id = v.proyecto_id)`).all().forEach(({ p, t }) => {
+    const r = db.prepare('INSERT INTO registro_versiones (tenant_id, proyecto_id, numero, base) VALUES (?,?,1,1)').run(t, p);
+    db.prepare(`INSERT INTO registro_valores (version_id, fuente_id, vigencia, definitivo, elemento, fuente_codigo, fuente_nombre, actividad)
+      SELECT ?, f.id, d.vigencia, d.definitivo, f.codigo_elemento, f.fuente_codigo, f.fuente_nombre, a.nombre FROM fuente_definitivo d
+      JOIN actividad_fuentes f ON f.id = d.fuente_id JOIN proyecto_actividades a ON a.id = f.actividad_id WHERE f.proyecto_id = ? AND d.definitivo IS NOT NULL`).run(Number(r.lastInsertRowid), p);
+  });
+  if (!yaBloqueo) {   // proyectos con el registro ya aprobado: lo existente queda bloqueado desde esta versión
+    db.exec("UPDATE proyecto_actividades SET bloqueada = 1 WHERE proyecto_id IN (SELECT proyecto_id FROM vobos WHERE tipo = 'registro' AND decision = 'aprobado')");
+    db.exec("UPDATE actividad_fuentes SET bloqueada = 1 WHERE proyecto_id IN (SELECT proyecto_id FROM vobos WHERE tipo = 'registro' AND decision = 'aprobado')");
   }
   if (!pc.includes('codigo_catalogo')) db.exec("ALTER TABLE proyecto_productos ADD COLUMN codigo_catalogo TEXT NOT NULL DEFAULT ''");
   if (!pc.includes('meta_transcripcion')) db.exec('ALTER TABLE proyecto_productos ADD COLUMN meta_transcripcion TEXT');

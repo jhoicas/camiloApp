@@ -59,8 +59,10 @@ test('presupuesto detallado: crea un registro por actividad × fuente con defini
   assert.equal(s.sinPareja.length, 2, 'la actividad que no está en la MGA y la de «Por asignar»');
   assert.equal(s.porGestionar, 40000000);
   const c = (await fo.post('/api/imports/' + r.id + '/confirmar', {})).json();
-  assert.equal(c.aplicado.registros, 4, 'actividad 1 con dos fuentes + actividad 2 + drenaje');
-  assert.equal(c.aplicado.creadas, 4);
+  // La actividad que no estaba en la MGA ahora se crea en su producto con la vigencia del presupuesto (la de «Por asignar» sin valor no)
+  assert.equal(c.aplicado.registros, 5, 'actividad 1 con dos fuentes + actividad 2 + drenaje + actividad nueva');
+  assert.equal(c.aplicado.creadas, 5);
+  assert.deepEqual(c.actividadesCreadas, { actividades: 1, productos: 0, vigencia: 2026 });
 
   let f = (await fo.get('/api/proyectos/' + p.id)).json();
   const a1 = f.cadena.productos[0].actividades[0];

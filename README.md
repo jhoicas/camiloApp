@@ -4,8 +4,18 @@ Esqueleto funcional del producto comercial derivado del prototipo `prototype/ban
 
 - `docs/01-arquitectura-y-plan.md`: arquitectura, multi-tenant, roles, seguridad, Ley 1581 y Gobierno Digital.
 - `docs/02-precios-y-paquetes.md`: borrador de precios por categoría municipal.
+- `docs/04-dimensionamiento.md`: tamaño del sistema para vender a muchas entidades (escenarios piloto, regional y nacional) y hoja de ruta técnica.
+- `docs/05-costos-construccion-y-venta.md`: cómo construimos juntos, presupuesto del año 1 (crear, operar, vender) y costo de venta por cliente.
+- `docs/06-contratacion-ia-y-modulos.md`: cerebro general de contratación con IA, manual de contratación de cada entidad, datos de SECOP (`scripts/secop-descargar.js`) y venta por módulos.
+- `docs/07-plan-de-trabajo.md`: plan de trabajo por fases con los issues de GitHub y lo que entrega el dueño del producto.
 - `docs/03-alineacion-dnp.md`: contraste con la metodología del DNP (ciclo, cadena de valor, MGA, PIIP) y backlog priorizado.
 - `prototype/`: prototipo de una página (`banco-proyectos.html`, fuente del núcleo compartido) y páginas de apoyo (guías y simuladores de reporte de avance, seguimiento PIIP).
+
+## Abrir el banco desde el navegador (sin instalar nada)
+
+[![Abrir en GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/jhoicas/camiloApp?ref=feature/actualizacion-proyectos)
+
+Crea un ambiente en la nube con datos **ficticios** de demostración, arranca el servidor y abre el puerto 3000. Usuario `admin@demo.test`, contraseña `Demo-local-2026` (solo demo). Configuración en `.devcontainer/` y `scripts/codespace-iniciar.sh`.
 
 ## Requisitos
 
@@ -32,6 +42,7 @@ Usuarios y contraseña de desarrollo: ver `scripts/seed-demo.js` (solo para uso 
 - **Importación** en dos pasos (leer → guardar) del *Anexo 1 – Matriz de seguimiento del PDM* y del reporte PIIP *Proyecto seguimiento actividades acumulado*; se conserva el archivo original con su SHA-256 y avisos (DANE distinto, mes ya cargado, archivo repetido).
 - **Tableros**: avance por línea, por ODS, metas, y seguimiento PIIP por BPIN con lo obligado en el mes.
 - **Proyectos**: registro manual, desde la hoja Proyectos del Anexo 1, o desde el **XML de la MGA** (ProjectSummary.xml: ficha, árbol de problemas con causas/efectos indirectos y productos; no se leen los documentos de los formuladores). Ficha con datos básicos, árbol de problemas, metas del PDM y seguimiento PIIP vinculados por BPIN, bitácora y estados. La Secretaría sectorial solo registra/edita lo de su dependencia y no viabiliza; cada cambio queda en la auditoría con valor anterior y nuevo.
+- **Registro y actualización de proyectos** (módulo de la barra lateral): registrar desde la MGA o a mano y, por proyecto, el **nombre**, el **objetivo general**, los **objetivos específicos**, los **productos (metas)** con cantidad, unidad e indicador, al lado de cada producto la **meta del plan de desarrollo que homologa** (código de producto, texto, línea, programa e indicador; avisa si el código no coincide y sugiere las metas con el mismo código), y las **actividades**, cada una **repetida por fuente de financiación** con su valor definitivo de la vigencia, compromisos, obligaciones y pagos del último corte. Se actualiza solo con las cargas (presupuesto detallado, ejecución presupuestal, XML de la MGA) o a mano: crear, editar o quitar objetivos, productos, actividades y fuentes (no se puede quitar lo que tiene fuentes o ejecución). Cada cambio va a la auditoría con valor anterior y nuevo y reabre el visto bueno del registro (`src/actualizacion.js`).
 - **Productos y actividades** (pestaña de la ficha): cada producto de la MGA es una meta (cantidad, unidad, objetivo específico) que se **homologa** con la meta del PDM y guarda su **transcripción** literal. Cada actividad tiene **fuentes de financiación** (fondo + elemento PEP) con **valor definitivo, obligaciones y pagos acumulados por mes**.
 - **Ejecución presupuestal automática**: en «Cargar datos» se sube el reporte SAP Z080 (o equivalente por elemento PEP). Al guardarlo, las fuentes vinculadas a ese PEP + fondo se llenan solas con el corte del mes; los meses se pueden registrar a mano mientras tanto. El reporte también sugiere la transcripción (columna Meta Producto).
 - **Actividad × fuente**: cada actividad se registra una vez por fuente de financiación (sirve para regionalizar), con **definitivo, compromisos, obligaciones y pagos** acumulados por mes.

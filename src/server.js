@@ -13,6 +13,9 @@ import * as PR from './proyectos.js';
 import { leerMgaXml } from './mga.js';
 import * as CT from './contratos.js';
 import * as VBO from './vobo.js';
+import * as ACT from './actualizacion.js';
+import * as DOC from './documentos.js';
+import * as CF from './concepto.js';
 import { planAccion } from './informes.js';
 import * as MZ from './matriz.js';
 import { htmlEntidad } from './exportar.js';
@@ -289,8 +292,108 @@ export function buildApp({ dbFile = resolve(ROOT, 'data/banco.db'), uploadsDir =
   });
   app.post('/api/proyectos/:id/vobo', { preHandler: requiere({ permiso: 'vobo.dar' }) }, async (req) => {
     const r = PR.darVobo(db, req.ctx, req.params.id, req.body);
+    // Al aprobar el registro se asigna el elemento PEP a las actividades que aún no lo tienen
+    if (r.tipo === 'registro' && r.decision === 'aprobado') {
+      r.pep = ACT.asignarPep(db, req.ctx.tenant.id, req.params.id);
+      // Versión del registro aprobado: de ella sale el concepto favorable de la modificación
+      const vb = db.prepare("SELECT id FROM vobos WHERE proyecto_id = ? AND tipo = 'registro' ORDER BY id DESC LIMIT 1").get(Number(req.params.id));
+      r.version = CF.guardarVersion(db, req.ctx.tenant.id, Number(req.params.id), { voboId: vb && vb.id, userId: req.ctx.user.id });
+    }
     A(req, 'vobo.' + r.decision, req.params.id, r);
     return PR.ficha(db, req.ctx, req.params.id).vobo;
+  });
+  // ---- Actualización de proyectos: objetivo general → objetivos específicos → productos (metas) → actividades ----
+  const ED = { preHandler: requiere({ permiso: 'proyecto.editar' }) };
+  app.get('/api/actualizacion', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.listar(db, req.ctx));
+  // ---- Documentos del proyecto por vigencia (carpetas del trámite: 1 Carta … 7 Anexos) ----
+  app.get('/api/proyectos/:id/documentos', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => DOC.listar(db, req.ctx, req.params.id, req.query.vigencia));
+  app.post('/api/proyectos/:id/documentos', { preHandler: requiere({ permiso: 'proyecto.editar' }) }, async (req, reply) => {
+    const f = await req.file();
+    if (!f) throw new ErrorUsuario('Adjunte un archivo.');
+    const campo = (k) => (f.fields && f.fields[k] && f.fields[k].value) || '';
+    const buf = await f.toBuffer();
+    const r = DOC.subir(db, req.ctx, req.params.id, { vigencia: campo('vigencia'), carpeta: campo('carpeta'), observacion: campo('observacion'), nombre: f.filename, buf }, uploadsDir);
+    A(req, 'documento.cargado', r.proyectoId, r);
+    reply.code(201); return r;
+  });
+  // Carga masiva: varios archivos a la vez; carpeta, proyecto (PI) y vigencia se leen del nombre. Opcional: proyecto y vigencia fijos.
+  app.post('/api/documentos/lote', { preHandler: requiere({ permiso: 'proyecto.editar' }) }, async (req) => {
+    const archivos = [], campos = {};
+    for await (const part of req.parts({ limits: { files: 60, fileSize: MAX_ARCHIVO } })) {
+      if (part.type === 'file') archivos.push({ nombre: part.filename, buf: await part.toBuffer() });
+      else campos[part.fieldname] = part.value;
+    }
+    if (!archivos.length) throw new ErrorUsuario('Adjunte uno o más archivos.');
+    const r = DOC.subirLote(db, req.ctx, archivos, { proyectoId: campos.proyecto, vigencia: campos.vigencia }, uploadsDir);
+    r.filter((x) => x.ok).forEach((x) => A(req, 'documento.cargado', x.proyectoId, { lote: true, archivo: x.archivo, carpeta: x.carpetaNombre, vigencia: x.vigencia, sha256: x.sha256 }));
+    return { cargados: r.filter((x) => x.ok).length, rechazados: r.filter((x) => !x.ok).length, resultados: r };
+  });
+  app.get('/api/documentos/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req, reply) => {
+    const d = DOC.descargar(db, req.ctx, req.params.id, uploadsDir);
+    reply.header('Content-Type', d.tipo).header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(d.nombre));
+    return reply.send(d.buf);
+  });
+  app.post('/api/documentos/:id/quitar', { preHandler: requiere({ permiso: 'proyecto.editar' }) }, async (req) => {
+    const r = DOC.quitar(db, req.ctx, req.params.id);
+    A(req, 'documento.quitado', r.proyectoId, r);
+    return r;
+  });
+  // Conceptos favorables (uno por cada aprobación del registro) y su documento imprimible
+  app.get('/api/proyectos/:id/conceptos', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ({ conceptos: CF.listar(db, req.ctx, req.params.id) }));
+  app.get('/api/proyectos/:id/conceptos/:vid', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req, reply) =>
+    reply.header('Content-Type', 'text/html; charset=utf-8').send(CF.documento(db, req.ctx, req.params.id, req.params.vid)));
+  app.get('/api/ejecucion-piip', { preHandler: requiere({ permiso: 'piip.ver' }) }, async (req) => ACT.ejecucionVsPiip(db, req.ctx, req.query.vigencia));
+  app.get('/api/actualizacion/:id', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ACT.vista(db, req.ctx, req.params.id, req.query.vigencia));
+  app.post('/api/actualizacion/:id/proyecto', ED, async (req) => {
+    const r = ACT.editarProyecto(db, req.ctx, req.params.id, req.body || {});
+    if (Object.keys(r.cambios).length) A(req, 'actualizacion.proyecto', r.proyectoId, { cambios: r.cambios });
+    return r;
+  });
+  app.post('/api/actualizacion/:id/radicacion-inicial', ED, async (req) => {
+    const r = ACT.radicacionInicial(db, req.ctx, req.params.id, req.body || {});
+    A(req, 'actualizacion.radicacion_inicial', r.proyectoId, { desde: r.desde, hacia: r.hacia, actividades: r.actividades });
+    return r;
+  });
+  app.post('/api/actualizacion/:id/objetivo', ED, async (req) => {
+    const r = ACT.renombrarObjetivo(db, req.ctx, req.params.id, req.body || {});
+    if (r.antes !== r.despues) A(req, 'actualizacion.objetivo_especifico', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos', ED, async (req, reply) => {
+    const r = ACT.crearProducto(db, req.ctx, req.params.id, req.body || {});
+    A(req, 'actualizacion.producto_creado', r.proyectoId, r);
+    reply.code(201); return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid', ED, async (req) => {
+    const r = ACT.editarProducto(db, req.ctx, req.params.id, req.params.pid, req.body || {});
+    if (Object.keys(r.cambios).length) A(req, 'actualizacion.producto', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid/meta-vigencia', ED, async (req) => {
+    const r = ACT.fijarMetaVigencia(db, req.ctx, req.params.id, req.params.pid, req.body || {});
+    if (r.antes !== r.despues) A(req, 'actualizacion.meta_vigencia', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid/quitar', ED, async (req) => {
+    const r = ACT.quitarProducto(db, req.ctx, req.params.id, req.params.pid);
+    A(req, 'actualizacion.producto_quitado', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/productos/:pid/actividades', ED, async (req, reply) => {
+    const r = ACT.crearActividad(db, req.ctx, req.params.id, req.params.pid, req.body || {});
+    A(req, 'actualizacion.actividad_creada', r.proyectoId, r);
+    reply.code(201); return r;
+  });
+  app.post('/api/actualizacion/:id/actividades/:aid', ED, async (req) => {
+    const r = ACT.editarActividad(db, req.ctx, req.params.id, req.params.aid, req.body || {});
+    if (Object.keys(r.cambios).length) A(req, 'actualizacion.actividad', r.proyectoId, r);
+    return r;
+  });
+  app.post('/api/actualizacion/:id/actividades/:aid/quitar', ED, async (req) => {
+    const r = ACT.quitarActividad(db, req.ctx, req.params.id, req.params.aid);
+    A(req, 'actualizacion.actividad_quitada', r.proyectoId, r);
+    return r;
   });
   app.get('/api/vobo/pendientes', { preHandler: requiere({ permiso: 'proyecto.ver' }) }, async (req) => ({ pendientes: VBO.pendientes(db, req.ctx), puedeDar: puede(req.ctx.roles, 'vobo.dar') }));
   app.post('/api/proyectos/:id/eliminar', { preHandler: requiere({ permiso: 'proyecto.eliminar' }) }, async (req) => {

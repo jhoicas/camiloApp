@@ -55,9 +55,10 @@
     { id: 'inicio', t: 'Inicio', ic: '◆', p: 'tablero.ver', f: vInicio },
     { id: 'formulacion', t: 'Formulación IA', ic: '✦', p: 'proyecto.ver', f: vFormulacion },
     { id: 'proyectos', t: 'Proyectos', ic: '▤', p: 'proyecto.ver', f: vProyectos },
+    { id: 'actualizacion', t: 'Registro y actualización', ic: '✎', p: 'proyecto.ver', f: () => vActualizacion() },
     { id: 'pdm', t: 'Plan de desarrollo', ic: '◎', p: 'pdm.ver', f: vPdm },
     { id: 'fuentes', t: 'Fuentes', ic: '$', p: 'pdm.ver', f: vFuentes },
-    { id: 'piip', t: 'Seguimiento', ic: '↗', p: 'piip.ver', f: vPiip },
+    { id: 'piip', t: 'Ejecución vs PIIP', ic: '↗', p: 'piip.ver', f: vPiip },
     { id: 'contratacion', t: 'Contratación', ic: '§', p: 'proyecto.ver', f: vContratacion },
     { id: 'informes', t: 'Informes', ic: '≡', p: 'pdm.ver', f: vInformes },
     { id: 'importar', t: 'Cargar datos', ic: '⇪', p: ['pdm.importar', 'piip.importar', 'ejecucion.importar'], f: vImportar },
@@ -72,7 +73,7 @@
     let sep = false;
     $nav.innerHTML = visibles().map((m) => (m.admin && !sep ? (sep = true, '<span class="navsep">Administración</span>') : '') + '<button type="button" class="mod" data-route="' + m.id + '"' + (m.id === activa ? ' aria-current="page"' : '') + '><span class="ic" aria-hidden="true">' + m.ic + '</span>' + esc(m.t) + (CUENTA[m.id] ? '<small>' + CUENTA[m.id] + '</small>' : '') + '</button>').join('');
   }
-  $nav.addEventListener('click', (e) => { const b = e.target.closest('[data-route]'); if (b) ir(b.dataset.route); });
+  $nav.addEventListener('click', (e) => { const b = e.target.closest('[data-route]'); if (b) { if (b.dataset.route === 'actualizacion') AC.id = null; ir(b.dataset.route); } });
   window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (YO && r && MODS.some((m) => m.id === r)) ir(r); });
   $main.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) ir(b.dataset.go); });
   // Cambiar de vigencia: se recarga la pantalla actual (o la ficha abierta) con los datos de esa vigencia
@@ -91,6 +92,7 @@
     if (location.hash !== '#' + t.id) history.replaceState(null, '', '#' + t.id);
     pintarNav(t.id);
     $main.innerHTML = '<p class="help">Cargando…</p>';
+    $main.onclick = null;
     window.scrollTo(0, 0);
     try { await t.f(); } catch (e) { if (e.data && e.data.codigo) return iniciar(); $main.innerHTML = '<div class="msg bad">' + esc(e.message) + '</div>'; }
   }
@@ -114,7 +116,7 @@
     if (pdm) pdm.metas.forEach((m) => { if (m.y26 !== 'na') { prog26++; if (m.y26 === 'si') cum26++; } if (m.rez) rez++; });
     const vig = piip ? piip.bpins.reduce((s, b) => s + b.vig, 0) : 0, obl = piip ? piip.bpins.reduce((s, b) => s + b.obl, 0) : 0;
     if (pdm && pdm.formato === 'pdd') {
-      // Plan departamental: la ejecución viene del banco (productos homologados; SAP Z080 / presupuesto / registro manual)
+      // Plan departamental: la ejecución viene del banco (productos homologados; Z080 / presupuesto / registro manual)
       const conP = pdm.metas.filter((m) => m.ej), sum = (k) => conP.reduce((s, m) => s + (m.ej[k] || 0), 0), i26 = pdm.metas.reduce((s, m) => s + (m.i26 || 0), 0);
       const nProy = new Set(conP.flatMap((m) => m.ej.proyectos.map((x) => x.bpin || x.nombre))).size;
       const porLinea = pdm.lineas.map((o) => { const ms = pdm.metas.filter((m) => m.l === o.l); return { o, n: ms.length, c: ms.filter((m) => m.ej).length }; });
@@ -175,16 +177,57 @@
     document.getElementById('filtro').oninput = (e) => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#tm tr').forEach((tr) => { tr.hidden = q && !tr.dataset.q.includes(q); }); };
   }
 
+  // Ejecución vs PIIP: compromisos, obligaciones y pagos de la ejecución presupuestal (rubros, presupuesto) frente a lo rendido en PIIP
   async function vPiip(periodo) {
-    const { piip } = await api('/api/piip' + (periodo ? '?periodo=' + encodeURIComponent(periodo) : ''));
-    if (!piip) { $main.innerHTML = head('Seguimiento', 'Seguimiento PIIP por BPIN') + vacio('reportes PIIP'); return enlazarVacio(); }
-    $main.innerHTML = head('Seguimiento', 'Seguimiento PIIP por BPIN') + '<div class="row"><label style="margin:0">Mes <select id="per" style="display:inline-block;width:auto">' +
-      piip.periodos.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === piip.periodo ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' +
-      '<span class="small mut">Corte: ' + esc(piip.corte || '—') + ' · Archivo: ' + esc(piip.archivo) + (piip.mesAnterior ? '' : ' · No hay mes anterior cargado: no se calcula lo obligado en el mes') + '</span></div>' +
-      '<div class="tw"><table><thead><tr><th>BPIN</th><th>Proyecto</th><th>Sector</th><th class="n">Costo vigente</th><th class="n">Obligado</th><th class="n">Obligado en el mes</th><th>Financiero</th><th>Físico</th></tr></thead><tbody>' +
-      piip.bpins.map((b) => '<tr><td>' + esc(b.b) + '</td><td>' + esc(b.n) + '</td><td>' + esc(b.s) + '</td><td class="n">' + money(b.vig) + '</td><td class="n">' + money(b.obl) + '</td><td class="n">' + (b.mes == null ? '—' : money(b.mes)) + '</td><td>' + bar(b.pct) + '</td><td>' + bar(b.fis) + '</td></tr>').join('') +
-      '</tbody></table></div>';
-    document.getElementById('per').onchange = (e) => vPiip(e.target.value);
+    const [{ piip }, E] = await Promise.all([api('/api/piip' + (periodo ? '?periodo=' + encodeURIComponent(periodo) : '')), api('/api/ejecucion-piip?vigencia=' + VIG)]);
+    const R = E.resumen;
+    const dif = (d) => d == null ? '<span class="mut">—</span>' : Math.abs(d) < 1 ? '<span class="pill ok">Cuadra</span>' : '<span class="pill bad">' + (d > 0 ? '+' : '') + money(d) + '</span>';
+    const EST = { cuadra: '<span class="pill ok">Cuadra</span>', con_diferencias: '<span class="pill bad">Con diferencias</span>', sin_piip: '<span class="pill na">No está en PIIP</span>' };
+    // Detalle de un proyecto: (1) por fuente, acumulado mes a mes; (2) por actividad, solo obligaciones acumuladas; (3) avance físico de la meta
+    const num1 = (n) => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+    const detalle = (p) => {
+      const meses = [...new Set(p.fuentes.flatMap((f) => Object.keys(f.meses).map(Number)))].sort((x, y) => x - y);
+      const tFuentes = !p.fuentes.length ? '<p class="small mut">Aún no hay ejecución presupuestal cargada para este proyecto en ' + E.vigencia + '.</p>'
+        : p.fuentes.map((f) => '<div class="small" style="margin:6px 0 2px"><b>' + esc(f.nombre || f.codigo) + '</b>' + (f.nombre && f.codigo ? ' <span class="mut">· ' + esc(f.codigo) + '</span>' : '') + '</div>' +
+          '<div class="tw" style="display:inline-block;max-width:100%"><table style="width:auto"><thead><tr><th>Acumulado a</th>' + meses.map((m) => '<th class="n">' + esc(MESES[m - 1].slice(0, 3)) + '</th>').join('') + '</tr></thead><tbody>' +
+          [['compromisos', 'Compromisos'], ['obligaciones', 'Obligaciones'], ['pagos', 'Pagos']].map(([k, t]) => '<tr><td>' + t + '</td>' + meses.map((m) => '<td class="n">' + short((f.meses[m] || {})[k] ?? null) + '</td>').join('') + '</tr>').join('') +
+          '</tbody></table></div>').join('');
+      const tActs = '<div class="tw"><table><thead><tr><th>Producto · actividad</th><th class="n">Costo vigente</th><th class="n">Obligado acumulado banco</th><th class="n">Obligado acumulado PIIP</th><th class="n">Diferencia</th><th class="n">% obligado</th></tr></thead><tbody>' +
+        p.actividades.map((a) => '<tr><td class="small"><span class="mut">' + esc(a.producto.slice(0, 70)) + '</span><br>' + esc(a.nombre) + (a.piipId ? ' <span class="mut">· PIIP ' + esc(a.piipId) + '</span>' : '') + '</td>' +
+          '<td class="n">' + money(a.costoVigente) + '</td><td class="n">' + money(a.obligadoBanco) + '</td><td class="n">' + (a.enPiip ? money(a.obligadoPiip) : EST.sin_piip) + '</td><td class="n">' + dif(a.diferencia) + '</td>' +
+          '<td>' + bar(a.costoVigente ? Math.min(1, (a.obligadoPiip ?? a.obligadoBanco ?? 0) / a.costoVigente) : null) + '</td></tr>').join('') + '</tbody></table></div>';
+      const tProd = '<div class="tw"><table><thead><tr><th>Producto (meta)</th><th class="n">Meta</th><th>Avance físico banco</th><th class="n">Meta avanzada banco</th><th>Avance físico PIIP</th><th class="n">Meta avanzada PIIP</th></tr></thead><tbody>' +
+        p.productos.map((x) => '<tr><td class="small">' + (x.codigoCatalogo ? '<span class="pill">Producto ' + esc(x.codigoCatalogo) + '</span> ' : '') + esc(x.nombre) + (x.metaPlan ? '<br><span class="mut">Meta del plan: ' + esc(x.metaPlan.slice(0, 90)) + '</span>' : '<br><span class="pill warn">Sin homologar</span>') + '</td>' +
+          '<td class="n">' + num1(x.meta) + ' ' + esc(x.unidad || '') + '</td><td>' + bar(x.avanceFisicoBanco) + '</td><td class="n">' + num1(x.metaAvanzadaBanco) + '</td><td>' + bar(x.avanceFisicoPiip, true) + '</td><td class="n">' + num1(x.metaAvanzadaPiip) + '</td></tr>').join('') + '</tbody></table></div>';
+      return '<tr data-hijo><td colspan="11" style="background:var(--sunk)"><div style="display:grid;gap:14px;padding:6px 2px">' +
+        '<div><span class="lab">1 · Por fuente: compromisos, obligaciones y pagos acumulados mes a mes (ejecución presupuestal)</span>' + tFuentes + '</div>' +
+        '<div><span class="lab">2 · Por actividad: obligaciones acumuladas, banco frente a PIIP</span>' + tActs + '</div>' +
+        '<div><span class="lab">3 · Avance físico de la meta = obligaciones acumuladas ÷ costo vigente de sus actividades</span>' + tProd + '</div></div></td></tr>';
+    };
+    $main.innerHTML = head('Ejecución vs PIIP', 'Ejecución presupuestal frente a lo rendido en PIIP',
+      'Seguimiento de que se esté rindiendo la información: por <b>fuente</b>, compromisos, obligaciones y pagos acumulados mes a mes; por <b>actividad</b>, solo las obligaciones acumuladas, que son las que mueven la meta y dan el <b>avance físico</b>. Salen de la ejecución presupuestal (Z080, egresos por rubro, presupuesto detallado) y del reporte PIIP «Proyecto seguimiento actividades acumulado», subidos como Excel en <b>Cargar datos</b>. Vigencia ' + E.vigencia + '.') +
+      '<div class="msg ' + (!E.periodoPiip ? 'warn' : R.conDiferencias ? 'bad' : 'ok') + '">' + (E.periodoPiip
+        ? 'Reporte PIIP ' + esc(E.periodoPiip) + ': ' + R.cuadran + ' proyecto(s) cuadran, ' + R.conDiferencias + ' con diferencias y ' + R.sinPiip + ' no están en PIIP.'
+        : 'Aún no se ha cargado el reporte PIIP: sin él no hay comparativo.') + '</div>' +
+      '<div class="tw"><table><thead><tr><th>PI / BPIN</th><th>Proyecto</th><th class="n">Definitivo banco</th><th class="n">Costo vigente PIIP</th><th class="n">Diferencia</th><th class="n">Compromisos</th><th class="n">Obligaciones banco</th><th class="n">Obligado PIIP</th><th class="n">Diferencia</th><th class="n">Pagos</th><th>Estado</th></tr></thead><tbody id="evp">' +
+      (E.proyectos.map((p) => '<tr data-p="' + p.id + '" style="cursor:pointer" title="Ver actividades"><td class="small">' + esc(p.codigoPi || '—') + '<br><span class="mut">' + esc(p.bpin || 'sin BPIN') + '</span></td><td><b>' + esc(p.nombre) + '</b>' +
+        (p.actividadesConDiferencias ? '<br><span class="small mut">' + p.actividadesConDiferencias + ' actividad(es) con diferencias · clic para ver</span>' : '<br><span class="small mut">Clic para ver actividades</span>') + '</td>' +
+        '<td class="n">' + money(p.definitivo) + '</td><td class="n">' + money(p.piipVigente) + '</td><td class="n">' + dif(p.difDefinitivo) + '</td><td class="n">' + money(p.compromisos) + '</td>' +
+        '<td class="n">' + money(p.obligaciones) + '</td><td class="n">' + money(p.piipObligado) + '</td><td class="n">' + dif(p.difObligaciones) + '</td><td class="n">' + money(p.pagos) + '</td><td>' + EST[p.estado] + '</td></tr>').join('') ||
+        '<tr><td colspan="11" class="mut">No hay proyectos registrados.</td></tr>') + '</tbody></table></div>' +
+      (piip ? '<section class="card"><h2>Reporte PIIP por BPIN</h2><div class="row"><label style="margin:0">Mes <select id="per" style="display:inline-block;width:auto">' +
+        piip.periodos.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === piip.periodo ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' +
+        '<span class="small mut">Corte: ' + esc(piip.corte || '—') + ' · Archivo: ' + esc(piip.archivo) + (piip.mesAnterior ? '' : ' · No hay mes anterior cargado: no se calcula lo obligado en el mes') + '</span></div>' +
+        '<div class="tw"><table><thead><tr><th>BPIN</th><th>Proyecto</th><th>Sector</th><th class="n">Costo vigente</th><th class="n">Obligado</th><th class="n">Obligado en el mes</th><th>Financiero</th><th>Físico</th></tr></thead><tbody>' +
+        piip.bpins.map((b) => '<tr><td>' + esc(b.b) + '</td><td>' + esc(b.n) + '</td><td>' + esc(b.s) + '</td><td class="n">' + money(b.vig) + '</td><td class="n">' + money(b.obl) + '</td><td class="n">' + (b.mes == null ? '—' : money(b.mes)) + '</td><td>' + bar(b.pct) + '</td><td>' + bar(b.fis) + '</td></tr>').join('') +
+        '</tbody></table></div></section>' : '');
+    const sel = document.getElementById('per'); if (sel) sel.onchange = (e) => vPiip(e.target.value);
+    document.getElementById('evp').onclick = (e) => {
+      const tr = e.target.closest('tr[data-p]'); if (!tr) return;
+      if (tr.nextElementSibling && tr.nextElementSibling.hasAttribute('data-hijo')) { while (tr.nextElementSibling && tr.nextElementSibling.hasAttribute('data-hijo')) tr.nextElementSibling.remove(); return; }
+      const p = E.proyectos.find((x) => x.id === Number(tr.dataset.p));
+      tr.insertAdjacentHTML('afterend', detalle(p));
+    };
   }
 
   function vImportar() {
@@ -201,7 +244,7 @@
       card('anexo', 'Plan de desarrollo: Anexo 1 (municipio) o Plan Departamental (gobernación)', 'Municipio: Excel del Anexo 1 con la hoja <b>Matriz indicadores</b> (y opcionalmente Proyectos, Fuentes y Resumen por ODS). Gobernación: Excel del <b>Plan de Desarrollo Departamental</b> con la hoja <b>Catálogo MP</b> (metas de producto) y, si la trae, <b>DATA</b> (sector, ODS e inversión por año). Al guardar, reemplaza el plan vigente (el anterior queda en el historial) y homologa los productos de los proyectos por su código del catálogo MGA.', puede('pdm.importar')) +
       card('piip', 'PIIP – Proyecto seguimiento actividades acumulado', 'Reporte exportado de PIIP con las columnas ProyectoId, ProductoId, ActividadId, BPIN, NombreProyecto, Vigencia, Periodo, CostoVigente y ObligadoVigente. Se guarda un registro por mes. Acepta Excel o CSV (si el BPIN quedó dañado por Excel, se recupera).', puede('piip.importar'), '<label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" name="crearFichas" checked> Crear o completar las fichas de los proyectos (productos y actividades)</label>') +
       card('pdt', 'Plan de Desarrollo Territorial (PDT)', 'Base general del PDT: metas de producto con su código, producto MGA, indicador, línea base y <b>meta cuatrienal</b> (texto literal). Al guardar, cada producto de los proyectos se homologa con su meta y la transcripción toma ese texto.', puede('pdm.importar')) +
-      card('ejecucion', 'Ejecución presupuestal', 'Se aceptan dos formatos, con valores acumulados al corte: <b>(1) por producto</b> — BPIN, código de producto MGA, fuentes, presupuesto definitivo, compromisos, obligaciones, pagos y, si lo trae, el cruce con SPI (formato del municipio); llena solo cada producto del banco por BPIN + código. <b>(2) por elemento PEP</b> — fondo, elemento PEP, definitivo, RPC/compromisos, obligaciones y pagos (SAP Z080, gobernación); llena las actividades × fuente vinculadas a ese PEP y fondo.', puede('ejecucion.importar'), extraEj) +
+      card('ejecucion', 'Ejecución presupuestal', 'Se aceptan dos formatos, con valores acumulados al corte: <b>(1) por producto</b> — BPIN, código de producto MGA, fuentes, presupuesto definitivo, compromisos, obligaciones, pagos y, si lo trae, el cruce con SPI (formato del municipio); llena solo cada producto del banco por BPIN + código. <b>(2) por elemento PEP</b> — fondo, elemento PEP, definitivo, RPC/compromisos, obligaciones y pagos (Z080, gobernación); llena las actividades × fuente vinculadas a ese PEP y fondo.', puede('ejecucion.importar'), extraEj) +
       card('presupuesto', 'Presupuesto detallado del proyecto (actividad × fuente)', 'Formato «Presupuesto detallado del proyecto de inversión» (FO-M1-P1-24): una fila por actividad y <b>fuente de financiación</b> —la actividad se repite cuando cambia la fuente—, con cuenta CCPET, unidad, cantidad y valor apropiado. El proyecto se identifica por el <b>BPIN</b> del encabezado y las actividades por su nombre en la ficha (MGA). Carga el <b>valor definitivo</b> de cada registro actividad × fuente en el mes de corte; compromisos, obligaciones y pagos no se tocan.', puede('ejecucion.importar'), extraEj);
     const fc = document.getElementById('fcambios');
     if (fc) fc.onsubmit = async (e) => {
@@ -480,7 +523,7 @@
         '<label class="full">Nombre del proyecto<input type="text" name="nombre" value="' + esc(p.nombre) + '" required maxlength="300"' + dis + '></label>' +
         '<label>PI del banco (código del proyecto)<input type="text" value="' + esc(p.codigoBanco) + '" readonly></label>' +
         '<label>BPIN<input type="text" name="bpin" value="' + esc(p.bpin) + '" inputmode="numeric" maxlength="15"' + dis + '></label>' +
-        '<label>PI externo (SAP u otro sistema, referencia)<input type="text" name="codigoPi" value="' + esc(p.codigoPi) + '" maxlength="40"' + dis + '></label>' +
+        '<label>PI externo (sistema financiero u otro, referencia)<input type="text" name="codigoPi" value="' + esc(p.codigoPi) + '" maxlength="40"' + dis + '></label>' +
         '<label>Sector<input type="text" name="sector" value="' + esc(p.sector) + '" maxlength="120"' + dis + '></label>' +
         '<label>Línea estratégica PDM<select name="linea"' + dis + '>' + opciones(Object.keys(lineas).map((k) => [k, k + '. ' + lineas[k]]).concat(p.linea && !lineas[p.linea] ? [[p.linea, p.linea]] : []), p.linea, true) + '</select></label>' +
         '<label>Dependencia<input type="text" name="dependencia" value="' + esc(p.dependencia) + '" maxlength="120"' + (F.permisos.viabilizar && ed ? '' : ' readonly') + '></label>' +
@@ -634,7 +677,7 @@
   // último mes con seguimiento real (compromisos, obligaciones o pagos)
   const ultimoMes = (meses) => { const ks = Object.keys(meses || {}).map(Number).filter((k) => ['compromisos', 'obligaciones', 'pagos'].some((x) => meses[k][x] != null)).sort((a, b) => b - a); return ks.length ? { mes: ks[0], ...meses[ks[0]] } : null; };
 
-  const pillOrigen = (o) => { o = String(o || ''); return o.startsWith('sap') ? '<span class="pill ok">SAP</span>' : o.startsWith('prorrateo') ? '<span class="pill warn" title="Repartido según el valor definitivo de cada actividad">prorrateo</span>' : o.startsWith('presupuesto') ? '<span class="pill">presupuesto</span>' : '<span class="pill na">manual</span>'; };
+  const pillOrigen = (o) => { o = String(o || ''); return o.startsWith('sap') ? '<span class="pill ok">Ejecución</span>' : o.startsWith('prorrateo') ? '<span class="pill warn" title="Repartido según el valor definitivo de cada actividad">prorrateo</span>' : o.startsWith('presupuesto') ? '<span class="pill">presupuesto</span>' : '<span class="pill na">manual</span>'; };
 
   function vistaCadena() {
     const F = FICHA, C = F.cadena, perm = F.permisos;
@@ -644,7 +687,7 @@
     let h = '<section class="card"><div class="row spread"><div><h2>Productos y actividades</h2><p class="help">Cada producto es una meta: se homologa con la meta del plan de desarrollo y se registra su transcripción. Cada actividad lleva sus fuentes de financiación con definitivo, obligaciones y pagos <b>acumulados al corte de cada mes</b>.</p></div>' +
       '<label style="margin:0">Vigencia<select id="cadVig" style="width:auto">' + vigs.map((v) => '<option' + (v === CAD.vig ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label></div>' +
       (C.sap.corte ? '<div class="msg ok">Ejecución presupuestal: último reporte con este BPIN — <b>' + esc(C.sap.corte.nombre) + '</b>, ' + C.sap.peps.length + ' elementos PEP. Las fuentes vinculadas a un PEP se llenan solas en cada carga del reporte.</div>'
-        : '<div class="msg">Aún no hay un reporte de ejecución presupuestal (SAP Z080) con el BPIN de este proyecto. Cárgalo en «Cargar datos» y luego vincula el elemento PEP de cada fuente.</div>') + '<div id="mCad"></div></section>';
+        : '<div class="msg">Aún no hay un reporte de ejecución presupuestal (Z080) con el BPIN de este proyecto. Cárgalo en «Cargar datos» y luego vincula el elemento PEP de cada fuente.</div>') + '<div id="mCad"></div></section>';
     C.productos.forEach((p, i) => { h += tarjetaProducto(p, i, perm, F.metasPdm, C); });
     return h;
   }
@@ -721,7 +764,7 @@
       h += '<p class="small mut" style="margin:0">Un registro de la actividad por cada fuente (se repite la actividad cuando cambia la fuente; sirve para regionalizar).</p><div class="tw"><table><thead><tr><th>Elemento del banco · actividad · fuente</th><th class="n">Definitivo (proyecto)</th><th>Seguimiento: último corte ' + CAD.vig + '</th><th class="n">Compromisos</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th class="n">% oblig.</th><th></th></tr></thead><tbody>' +
         a.fuentes.map((f) => {
           const u = ultimoMes(f.meses[CAD.vig]);
-          return '<tr><td>' + (f.elemento ? '<code>' + esc(f.elemento) + '</code><br>' : '') + '<span class="small mut">' + esc(a.nombre.slice(0, 60)) + (a.nombre.length > 60 ? '…' : '') + '</span><br><b>' + esc([f.codigo, f.nombre].filter(Boolean).join(' · ')) + '</b>' + (f.ccpet ? '<br><span class="small mut">CCPET ' + esc(f.ccpet.codigo) + ' · ' + esc(f.ccpet.nombre.slice(0, 50)) + (f.cantidad != null ? ' · ' + esc(f.cantidad) + ' ' + esc(f.unidad || '') : '') + '</span>' : '') + (f.pep ? '<br><span class="small mut">PEP SAP ' + esc(f.pep) + '</span>' : '') + '</td>' +
+          return '<tr><td>' + (f.elemento ? '<code>' + esc(f.elemento) + '</code><br>' : '') + '<span class="small mut">' + esc(a.nombre.slice(0, 60)) + (a.nombre.length > 60 ? '…' : '') + '</span><br><b>' + esc([f.codigo, f.nombre].filter(Boolean).join(' · ')) + '</b>' + (f.ccpet ? '<br><span class="small mut">CCPET ' + esc(f.ccpet.codigo) + ' · ' + esc(f.ccpet.nombre.slice(0, 50)) + (f.cantidad != null ? ' · ' + esc(f.cantidad) + ' ' + esc(f.unidad || '') : '') + '</span>' : (f.cantidad != null ? '<br><span class="small mut">' + esc(f.cantidad) + ' ' + esc(f.unidad || '') + '</span>' : '')) + (f.pep ? '<br><span class="small mut">Elemento PEP ' + esc(f.pep) + '</span>' : '') + '</td>' +
             '<td class="n">' + (f.definitivo != null ? money(f.definitivo) : '<span class="mut">—</span>') + '</td>' +
             '<td class="small">' + (u ? esc(MESES[u.mes - 1]) + ' ' + pillOrigen(u.origen) : '<span class="mut">sin seguimiento</span>') + '</td>' +
             '<td class="n">' + (u && u.compromisos != null ? money(u.compromisos) : '—') + '</td><td class="n">' + (u && u.obligaciones != null ? money(u.obligaciones) : '—') + '</td><td class="n">' + (u && u.pagos != null ? money(u.pagos) : '—') + '</td>' +
@@ -745,9 +788,9 @@
       '<label>Nombre de la fuente<input type="text" name="nombre" maxlength="200" value="' + esc(f ? f.nombre : '') + '" placeholder="Ej.: SGP Educación, Recursos propios"></label>' +
       '<label>Valor definitivo (actualizado del proyecto)<input type="text" name="definitivo" inputmode="decimal" value="' + numTxt(f ? f.definitivo : null) + '"></label>' +
       (f && f.elemento ? '<label>Elemento del banco<input type="text" value="' + esc(f.elemento) + '" readonly></label>' : '') +
-      '<label>PEP en SAP (referencia, opcional)<input type="text" name="pep" maxlength="120" value="' + esc(f ? f.pep : '') + '" placeholder="Ej.: PI32-102590/1/1/01/09"></label>' +
+      '<label>Elemento PEP (referencia, opcional)<input type="text" name="pep" maxlength="120" value="' + esc(f ? f.pep : '') + '" placeholder="Ej.: PI32-102590/1/1/01/09"></label>' +
       '<div class="full row"><button class="b sm pri">' + (f ? 'Guardar fuente' : 'Agregar fuente') + '</button><button type="button" class="b sm ghost" data-fcancel>Cancelar</button>' +
-      '<span class="help small">El definitivo es el valor actualizado del proyecto. Si el PEP de SAP coincide, cada carga del Z080 llena el seguimiento solo; el banco asigna su propio código de elemento.</span></div></form>';
+      '<span class="help small">El definitivo es el valor actualizado del proyecto. Si el elemento PEP coincide, cada carga del Z080 llena el seguimiento solo; el banco asigna su propio código de elemento.</span></div></form>';
   }
 
   function gridMeses(f, editable) {
@@ -809,6 +852,316 @@
     });
   }
 
+  // ---------- REGISTRO Y ACTUALIZACIÓN DE PROYECTOS: objetivo general → objetivos específicos → productos (metas) → actividades × fuente ----------
+  // Hermano del seguimiento: aquí se mantiene QUÉ es el proyecto. Cada actividad aparece una vez por fuente de financiación
+  // (si la fuente cambia, la actividad se repite), con el valor definitivo de la vigencia: lo llena la carga del presupuesto
+  // detallado o de la ejecución presupuestal, o se registra a mano.
+  const AC = { id: null, filtro: '', todas: false, tab: 'resumen' };
+  const pesosIn = (v) => String(v || '').split(',')[0].replace(/\D/g, '');
+  const cantIn = (v) => String(v || '').trim().replace(/\./g, '').replace(',', '.');
+  const ORIGEN = { manual: 'Manual', adicion: 'Con adición', presupuesto: 'Presupuesto detallado', sap: 'Ejecución presupuestal', rubro: 'Egresos por rubro', 'archivo-html': 'Archivo HTML' };
+  const origenTxt = (o) => o ? (ORIGEN[String(o).split(':')[0]] || o) : '';
+
+  async function vActualizacion(id) {
+    if (id !== undefined) AC.id = id;
+    return AC.id ? acDetalle() : acLista();
+  }
+
+  async function acLista() {
+    const L = await api('/api/actualizacion');
+    const filas = () => {
+      const f = AC.filtro.toLowerCase();
+      return L.proyectos.filter((p) => !f || (p.nombre + ' ' + p.bpin + ' ' + p.codigoPi + ' ' + p.dependencia).toLowerCase().includes(f));
+    };
+    const tabla = () => '<div class="tw"><table><thead><tr><th>PI / BPIN</th><th>Proyecto</th><th>Dependencia</th><th class="n">Obj. específicos</th><th class="n">Productos</th><th class="n">Actividades</th><th class="n">Costo MGA</th><th></th></tr></thead><tbody>' +
+      (filas().map((p) => '<tr><td class="small">' + esc(p.codigoPi || '—') + '<br><span class="mut">' + esc(p.bpin || 'sin BPIN') + '</span></td><td><b>' + esc(p.nombre) + '</b>' +
+        (p.tieneObjetivo ? '' : ' <span class="pill warn">Sin objetivo general</span>') + (p.productos ? '' : ' <span class="pill warn">Sin productos</span>') + '</td><td class="small">' + esc(p.dependencia || '—') +
+        '</td><td class="n">' + p.objetivos + '</td><td class="n">' + p.productos + '</td><td class="n">' + p.actividades + '</td><td class="n">' + short(p.costo) +
+        '</td><td><button type="button" class="b sm' + (p.editable ? ' pri' : '') + '" data-abrir-ac="' + p.id + '">' + (p.editable ? 'Actualizar' : 'Ver') + '</button></td></tr>').join('') ||
+        '<tr><td colspan="8" class="mut">No hay proyectos' + (AC.filtro ? ' con ese filtro' : '') + '.</td></tr>') + '</tbody></table></div>';
+    $main.innerHTML = head('Registro y actualización de proyectos', 'Estructura de los proyectos',
+      'Nombre, objetivo general, objetivos específicos, productos (metas) con la meta del plan que homologan, y actividades con sus fuentes de financiación. Se actualiza con la carga del presupuesto detallado o de la ejecución presupuestal (<b>Cargar datos</b>), con el XML de la MGA o a mano.',
+      puede('proyecto.crear') ? '<button type="button" class="b pri" data-reg="mga">Registrar desde la MGA (XML)</button><button type="button" class="b" data-reg="nuevo">Registrar manualmente</button>' : '') +
+      '<div class="row"><input type="search" id="acf" placeholder="Buscar por nombre, PI, BPIN o dependencia" value="' + esc(AC.filtro) + '" style="max-width:420px"></div><div id="act">' + tabla() + '</div>' +
+      (puede('proyecto.editar') ? '<section class="card"><h2>Cargar documentos de varios proyectos a la vez</h2><p class="small mut">Seleccione todos los archivos (por ejemplo, la carpeta del POAI descargada de Drive). Cada archivo se ubica solo por su nombre: carpeta (1 CARTA … 7 ANEXOS), número PI del sistema financiero (102500) y vigencia (2027), p. ej. «1 CARTA 102500-2027.pdf». El PI debe estar registrado como PI externo del proyecto.</p>' +
+        '<form class="row" id="lotegl"><input type="file" name="archivo" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt"><label style="margin:0">Vigencia si el nombre no la trae <input type="text" name="vigencia" value="' + VIG + '" maxlength="4" style="width:80px"></label><button class="b pri">Subir todos</button></form><div id="lotegmsg"></div></section>' : '');
+    document.getElementById('acf').oninput = (e) => { AC.filtro = e.target.value; document.getElementById('act').innerHTML = tabla(); };
+    const lg = document.getElementById('lotegl');
+    if (lg) lg.onsubmit = async (e) => {
+      e.preventDefault();
+      try { const r = await api('/api/documentos/lote', { method: 'POST', form: new FormData(lg) }); mostrarLote(document.getElementById('lotegmsg'), r); lg.reset(); }
+      catch (er) { msg(document.getElementById('lotegmsg'), 'bad', er.message); }
+    };
+    $main.onclick = (e) => {
+      const r = e.target.closest('[data-reg]'); if (r) { ABRIR = r.dataset.reg; return ir('proyectos'); }   // mismo flujo de registro de la ficha
+      const b = e.target.closest('[data-abrir-ac]'); if (b) { AC.tab = 'resumen'; vActualizacion(Number(b.dataset.abrirAc)); }
+    };
+  }
+
+  // Documentos del trámite por vigencia, en las carpetas del trámite: «POAI 2027 / 1 CARTA … 7 ANEXOS»
+  const mostrarLote = (el, r) => {
+    el.innerHTML = '<div class="msg ' + (r.rechazados ? 'warn' : 'ok') + '">' + r.cargados + ' documento(s) cargados' + (r.rechazados ? ', ' + r.rechazados + ' no se pudieron cargar' : '') + '.</div>' +
+      '<div class="tw"><table><thead><tr><th>Archivo</th><th>Proyecto</th><th>Carpeta</th><th>Vigencia</th><th>Resultado</th></tr></thead><tbody>' +
+      r.resultados.map((x) => '<tr class="small"><td>' + esc(x.archivo) + '</td><td>' + esc(x.proyecto || (x.pi ? 'PI ' + x.pi : '—')) + '</td><td>' + esc(x.carpetaNombre || (x.carpeta ? String(x.carpeta) : '—')) + '</td><td>' + esc(x.vigencia || '—') + '</td><td>' +
+        (x.ok ? '<span class="pill ok">Cargado</span>' + (x.aviso ? ' <span class="mut">' + esc(x.aviso) + '</span>' : '') : '<span class="pill bad">No</span> ' + esc(x.error)) + '</td></tr>').join('') + '</tbody></table></div>';
+  };
+  async function acDocumentos(pid, editable) {
+    const el = document.getElementById('acdocs'); if (!el) return;
+    const D = await api('/api/proyectos/' + pid + '/documentos?vigencia=' + VIG);
+    const kb = (n) => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' MB';
+    const CFs = (await api('/api/proyectos/' + pid + '/conceptos')).conceptos;
+    const conceptos = '<section class="card" style="margin-top:12px"><span class="lab">Conceptos favorables</span><p class="small mut" style="margin:2px 0 8px">Se generan solos cada vez que se aprueba el registro: el cuadro compara los valores con la aprobación anterior (fuente, código PI de la actividad, valor actual, modificación y valor definitivo). Es un borrador para completar radicado, destinatario y observaciones.</p>' +
+      (CFs.length ? '<div class="tw"><table><thead><tr><th>Versión</th><th>Fecha de aprobación</th><th>Trámite</th><th class="n">Valor</th><th>Filas</th><th></th></tr></thead><tbody>' +
+        CFs.map((c) => '<tr><td>' + c.numero + '</td><td>' + fecha(c.fecha) + (c.aprobo ? '<br><span class="small mut">' + esc(c.aprobo) + '</span>' : '') + '</td><td>' + esc(c.tramite) + '</td><td class="n">' + money(c.valor) + '</td><td>' + c.filas + '</td>' +
+          '<td><a class="b sm" href="/api/proyectos/' + pid + '/conceptos/' + c.id + '" target="_blank" rel="noopener">Ver concepto</a></td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="small mut">Aún no hay conceptos: se genera el primero al aprobar el registro.</p>') + '</section>';
+    el.innerHTML = '<div class="row spread"><div><span class="lab">Documentos del trámite</span><h2 style="margin:2px 0 0">POAI ' + D.vigencia + '</h2></div>' +
+      '<span class="pill ' + (D.resumen.faltan.length ? 'warn' : 'ok') + '">' + D.resumen.completas + ' de ' + D.resumen.obligatorias + ' carpetas obligatorias con documento</span></div>' +
+      (D.vigencias.filter((v) => v !== D.vigencia).length ? '<p class="small mut">También hay documentos en: ' + D.vigencias.filter((v) => v !== D.vigencia).map((v) => 'POAI ' + v).join(', ') + ' (cambie la vigencia en la barra lateral).</p>' : '') +
+      '<div class="tw"><table><thead><tr><th>Carpeta</th><th>Documentos</th><th></th></tr></thead><tbody>' +
+      D.carpetas.map((c) => '<tr><td><b>' + c.n + ' ' + esc(c.nombre.toUpperCase()) + '</b>' + (c.formato ? '<br><span class="small mut">' + esc(c.formato) + '</span>' : '') + (c.obligatoria ? '' : '<br><span class="small mut">Opcional</span>') + '</td><td>' +
+        (c.documentos.length ? c.documentos.map((d) => '<div class="small" style="margin:2px 0"><a href="/api/documentos/' + d.id + '">' + esc(d.nombre) + '</a> <span class="mut">· ' + kb(d.tamano) + ' · ' + esc(d.autor || '') + ' · ' + fecha(d.subidoEn) + '</span>' +
+          (editable ? ' <button type="button" class="b ghost sm" data-docq="' + d.id + '">Quitar</button>' : '') + '</div>').join('') : (c.obligatoria ? '<span class="pill warn">Falta</span>' : '<span class="mut small">—</span>')) + '</td><td>' +
+        (editable ? '<form class="row" data-carpeta="' + c.n + '"><input type="file" name="archivo" required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt" style="max-width:220px"><button class="b sm">Subir</button></form>' : '') + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+      (editable ? '<form class="row" id="doclote" style="margin-top:10px"><b class="small">Subir varios a la vez:</b><input type="file" name="archivo" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.xml,.zip,.jpg,.jpeg,.png,.txt" style="max-width:300px"><button class="b pri sm">Subir todos</button>' +
+        '<span class="small mut">La carpeta se toma del nombre del archivo (1 CARTA, 2 VERIF, 3 VIABILIDAD, 4 DOC TÉCNICO, 5 PRESUPUESTO, 6 MGA, 7 ANEXOS) y la vigencia también si el nombre la trae (102500-2027).</span></form>' : '') +
+      '<div id="acdocmsg"></div>' + conceptos;
+    el.querySelectorAll('form[data-carpeta]').forEach((f) => { f.onsubmit = async (e) => {
+      e.preventDefault(); const fd = new FormData(f); fd.append('vigencia', String(D.vigencia)); fd.append('carpeta', f.dataset.carpeta);
+      try { await api('/api/proyectos/' + pid + '/documentos', { method: 'POST', form: fd }); acDocumentos(pid, editable); }
+      catch (er) { msg(document.getElementById('acdocmsg'), 'bad', er.message); }
+    }; });
+    const lote = document.getElementById('doclote');
+    if (lote) lote.onsubmit = async (e) => {
+      e.preventDefault(); const fd = new FormData(lote); fd.append('proyecto', String(pid)); fd.append('vigencia', String(D.vigencia));
+      try { const r = await api('/api/documentos/lote', { method: 'POST', form: fd }); await acDocumentos(pid, editable); mostrarLote(document.getElementById('acdocmsg'), r); }
+      catch (er) { msg(document.getElementById('acdocmsg'), 'bad', er.message); }
+    };
+    el.querySelectorAll('[data-docq]').forEach((b) => { b.onclick = async () => {
+      if (!confirm('¿Quitar este documento? Queda registrado en la auditoría.')) return;
+      try { await api('/api/documentos/' + b.dataset.docq + '/quitar', { method: 'POST' }); acDocumentos(pid, editable); } catch (er) { msg(document.getElementById('acdocmsg'), 'bad', er.message); }
+    }; });
+  }
+
+  async function acDetalle() {
+    const V = await api('/api/actualizacion/' + AC.id + '?vigencia=' + VIG);
+    AC.vig = V.vigencia;   // la vigencia es la del selector de la barra lateral
+    const P = V.proyecto, R = V.resumen, fed = V.fuentesEditables;
+    // Registrado (visto bueno del registro): todo queda bloqueado; solo se adicionan actividades, fuentes y adiciones
+    const reg = V.registroAprobado, edAdd = V.editable, ed = V.editable && !reg;
+    const btn = (acc, txt, data, cls) => '<button type="button" class="b sm ' + (cls || 'ghost') + '" data-acc="' + acc + '"' + Object.entries(data || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('') + '>' + txt + '</button>';
+    const kpi = (t, v, s, warn) => '<div class="kpi' + (warn ? ' warn' : '') + '"><span>' + t + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
+    // Todo en cuadros, como la ficha del sistema financiero: etiqueta arriba y el valor en su cuadro
+    const cuadro = (label, valor, opt = {}) => '<div class="campo' + (opt.ancho ? ' ancho' : '') + (opt.falta ? ' falta' : '') + '"><label>' + esc(label) + '</label><div class="v' + (opt.num ? ' n' : '') + '">' +
+      (valor == null || valor === '' ? '<span class="mut">' + (opt.falta ? 'Por completar' : '—') + '</span>' : valor) + '</div></div>';
+    const numero = (n) => n == null ? '' : Number(n).toLocaleString('es-CO');
+    const NA = (v) => v && !/^(no aplica|n\/a)$/i.test(v);
+    const visibles = (x) => x.actividades.filter((a) => AC.todas || a.enVigencia);
+    // Pestaña financiera, compacta: el producto arriba con su número y, debajo, una fila por actividad × fuente
+    // (la actividad se repite si cambia la fuente): descripción de la actividad · valor · fuente con nombre y número
+    const filasFin = () => {
+      const celda = (v, cls) => '<div class="v' + (cls ? ' ' + cls : '') + '">' + (v == null || v === '' ? '<span class="mut">—</span>' : v) + '</div>';
+      // Descripción de la actividad con la fuente dentro y, debajo, si es gasto social y si es formación bruta de capital u operativo
+      const GASTO = { FBK: 'Formación bruta de capital', GO: 'Gasto operativo' };
+      const descripcion = (a, f) => { const F = a.ficha || {};
+        const etiquetas = [F.ccpet ? '<span class="pill">CCPET ' + esc(F.ccpet) + '</span>' : '<span class="pill warn">CCPET por completar</span>', F.gastoSocial ? (/^(si|sí)$/i.test(F.gastoSocial) ? '<span class="pill ok">Gasto social</span>' : /^no$/i.test(F.gastoSocial) ? '<span class="pill na">No es gasto social</span>' : '<span class="pill">Gasto social: ' + esc(F.gastoSocial) + '</span>') : '<span class="pill warn">Gasto social por completar</span>',
+          F.tipoGasto ? '<span class="pill">' + esc(GASTO[F.tipoGasto] || F.tipoGasto) + '</span>' : '<span class="pill warn">FBK/GO por completar</span>'];
+        return esc(a.nombre) + (f ? '<div class="small mut" style="margin-top:2px">' + (f.adicion ? '<span class="pill warn">Adición</span> ' : '') + 'Fuente: ' + esc(f.nombre || f.codigo) + '</div>' +
+          (f.adicion && f.observacion ? '<div class="small" style="margin-top:2px">Explicación: ' + esc(f.observacion) + '</div>' : '') +
+          ((f.adiciones || []).length ? '<div class="small" style="margin-top:2px"><span class="pill warn">Adiciones ' + AC.vig + '</span> ' + f.adiciones.map((x) => '+' + money(x.valor) + (x.observacion ? ' (' + esc(x.observacion) + ')' : '')).join(' · ') + '</div>' : '') : '') +
+          '<div style="margin-top:4px">' + etiquetas.join(' ') + '</div>'; };
+      let total = 0;
+      const producto = (x) => {
+        const filas = [];
+        visibles(x).forEach((a) => { if (!a.fuentes.length) filas.push({ a, f: null }); a.fuentes.forEach((f) => filas.push({ a, f })); });
+        const sub = filas.reduce((t, r) => t + ((r.f && r.f.definitivo) || 0), 0); total += sub;
+        // Desplegable: en el encabezado, número, producto, meta total, meta de la vigencia (cuadro editable) y subtotal
+        const metaVig = ed ? '<input type="text" inputmode="decimal" class="metavig" data-pid="' + x.id + '" value="' + (x.metaVigencia == null ? '' : numero(x.metaVigencia)) + '" placeholder="Por definir" aria-label="Meta ' + AC.vig + '">'
+          : (x.metaVigencia == null ? '<span class="mut">Por definir</span>' : numero(x.metaVigencia));
+        return '<details class="finprod" data-ancla><summary><div class="finsum">' +
+            '<div class="campo"><label>Número del producto</label><div class="v' + (x.codigoCatalogo ? '' : ' falta') + '"><b>' + esc(x.codigoCatalogo || 'Por completar') + '</b></div></div>' +
+            '<div class="campo"><label>Producto</label><div class="v"><b>' + esc(x.nombre) + '</b></div></div>' +
+            '<div class="campo"><label>Meta total</label><div class="v n">' + (x.meta == null ? '—' : numero(x.meta)) + ' ' + esc(x.unidad || '') + '</div></div>' +
+            '<div class="campo"><label>Meta a alcanzar en ' + AC.vig + '</label><div class="v n' + (x.metaVigencia == null ? ' falta' : '') + '">' + metaVig + '</div></div>' +
+            '<div class="campo"><label>Subtotal ' + AC.vig + '</label><div class="v n"><b>' + money(sub) + '</b></div></div></div>' +
+            '<span class="small mut">' + filas.length + ' actividad(es) · clic para desplegar</span></summary>' +
+          '<div data-ancla><div class="row" style="margin-top:8px">' + (ed ? btn('prod-editar', 'Editar producto', { pid: x.id }) : '') + (edAdd ? btn('act-nueva', '+ Actividad', { pid: x.id }) : '') +
+            (V.homologable && V.planCargado && !reg ? btn('homologar', x.metaPlan ? 'Cambiar meta del plan' : 'Homologar con meta del plan', { pid: x.id }) : '') + (ed && x.quitable ? btn('prod-quitar', 'Quitar producto', { pid: x.id }) : '') + '</div>' +
+          '<div class="campos" style="margin-top:8px"><div class="campo" style="grid-column:1/-1"><label>Meta del plan de desarrollo que homologa</label><div class="v' + (x.metaPlan ? '' : ' falta') + '">' +
+            (x.metaPlan ? (x.metaPlan.codigoProducto ? esc(x.metaPlan.codigoProducto) + ' <span class="pill' + (x.metaPlan.coincideCatalogo ? ' ok">✓' : ' warn">≠') + '</span> ' : '') + esc(x.metaPlan.texto || x.metaPlan.transcripcion)
+              : '<span class="pill warn">Sin homologar</span>' + (x.sugeridas.length && V.homologable && !reg ? ' ' + x.sugeridas.slice(0, 2).map((g) => btn('homologar', 'Usar: ' + g.texto.slice(0, 40), { pid: x.id, key: g.key })).join(' ') : '')) + '</div></div></div></div>' +
+          '<div class="fingrid fincab"><label>Elemento PEP</label><label>Actividad</label><label>Valor definitivo</label><label>Fuente</label><label>Vigencia</label><span></span></div>' +
+          (filas.length ? filas.map(({ a, f }) => '<div class="fingrid" data-ancla>' + celda(!f ? '' : (V.registroAprobado && f.elemento) ? esc(f.elemento) : '<span class="mut small">Al aprobar el registro</span>') + celda(descripcion(a, f)) +
+            (f ? celda(money(f.definitivo), 'n') + celda(esc(f.codigo || '')) : celda('', 'n') + '<div class="v falta">Sin fuente</div>') + celda(String(a.vigencia || AC.vig)) +
+            '<div class="row">' + (edAdd && !a.bloqueada ? btn('act-editar', 'Actividad', { aid: a.id, pid: x.id }) : '') + (fed ? (f && !f.bloqueada ? btn('fte-editar', 'Valor', { fid: f.id, aid: a.id }) : '') + btn('fte-nueva', '+ Fuente', { aid: a.id }) + btn('fte-adicion', '+ Adición', { aid: a.id }) : '') +
+              (edAdd && !a.bloqueada && a.quitable ? btn('act-quitar', 'Quitar', { aid: a.id }) : '') + (a.bloqueada ? '<span class="pill na" title="Registrada: no se modifica">Registrada</span>' : '') + '</div></div>').join('')
+            : '<p class="small mut">Sin actividades en la vigencia ' + AC.vig + '.</p>') +
+          '</details>';
+      };
+      // Estructura del marco lógico: proyecto → objetivo general → cada objetivo específico → sus productos (con número) → actividades.
+      // Si un objetivo específico no está registrado, igual se conserva el nivel en la estructura.
+      const objetivos = V.objetivos.map((o) => '<details class="finobj" open><summary><div class="campo"><label>Objetivo específico ' + o.n + ' · ' + o.productos.length + ' producto(s)</label><div class="v' + (o.texto ? '' : ' falta') + '">' +
+          (o.texto ? '<b>' + esc(o.texto) + '</b>' : 'Por completar: objetivo específico no registrado') + '</div></div></summary>' +
+          (ed ? '<div class="row" data-ancla style="margin-top:6px">' + btn('obj-editar', o.texto ? 'Editar objetivo' : 'Asignar objetivo', { obj: o.n }) + btn('prod-nuevo', '+ Producto', { obj: o.n }) + '</div>' : '') +
+          o.productos.map(producto).join('') + '</details>').join('');
+      return '<section class="card"><div class="campos"><div class="campo"><label>Vigencia</label><select class="acvig" style="font-weight:700">' + V.vigencias.map((v) => '<option' + (v === AC.vig ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+          '<div class="campo" style="grid-column:2/-1"><label>Nombre del proyecto</label><div class="v"><b>' + esc(P.nombre) + '</b></div></div>' +
+          '<div class="campo" style="grid-column:1/-1"><label>Objetivo general</label><div class="v' + (P.objetivo ? '' : ' falta') + '">' + (P.objetivo ? esc(P.objetivo) : 'Por completar') + '</div></div></div>' +
+        objetivos + (ed ? '<div class="row" data-ancla style="margin-top:12px">' + btn('obj-nuevo', '+ Objetivo específico (con su primer producto)', {}, 'pri') + '</div>' : '') + '<div class="fingrid fintot" style="margin-top:14px"><div></div><div class="v"><b>Total del proyecto</b></div><div class="v n"><b>' + money(total) + '</b></div><div></div><div></div><span></span></div></section>';
+    };
+    // Pestaña resumen: datos del proyecto, problema, causas, efectos y población
+    const A = P.arbol || null;
+    const listaCausas = (L, titulo) => (L || []).filter((c) => c.t).map((c, i) => '<div class="campos" style="margin-top:8px">' + cuadro(titulo + ' ' + (i + 1), esc(c.t), { ancho: true }) +
+      ((c.ind || []).filter(Boolean).length ? cuadro(titulo === 'Causa directa' ? 'Causas indirectas' : 'Efectos indirectos', c.ind.filter(Boolean).map((t) => '• ' + esc(t)).join('<br>'), { ancho: true }) : '') + '</div>').join('');
+    const resumen = '<section class="card"><div class="row spread"><span class="lab">Datos del proyecto</span>' + (ed ? '<div class="row">' + btn('proy-editar', 'Editar nombre y objetivo') + btn('ficha', 'Editar datos básicos, problema y causas') + '</div>' : '') + '</div>' +
+        '<div class="campos" style="margin-top:4px">' + cuadro('Nombre del proyecto', esc(P.nombre), { ancho: true }) + cuadro('PI del banco', esc(P.codigoBanco || '')) + cuadro('PI externo', esc(P.codigoPi || '')) +
+        cuadro('BPIN', esc(P.bpin || ''), { falta: !P.bpin }) + cuadro('Estado', esc(P.estado || '')) + cuadro('Sector', esc(P.sector || '')) + cuadro('Dependencia', esc(P.dependencia || ''), { ancho: true }) +
+        cuadro('Responsable', esc(P.responsable || '')) + cuadro('Territorio', esc(P.territorio || '')) + cuadro('Costo total', money(P.costoTotal ?? P.costoActividades), { num: true }) +
+        cuadro('Valor definitivo ' + AC.vig, money(V.definitivo), { num: true }) + cuadro('Objetivo general', P.objetivo ? esc(P.objetivo) : '', { ancho: true, falta: !P.objetivo }) + '</div><div id="acform-proy"></div></section>' +
+      '<section class="card"><span class="lab">Población</span><div class="campos" style="margin-top:4px">' + cuadro('Población afectada', esc(P.pobAfectada || ''), { ancho: true, falta: !P.pobAfectada }) +
+        cuadro('Población objetivo', esc(P.pobObjetivo || ''), { ancho: true, falta: !P.pobObjetivo }) + '</div></section>' +
+      '<section class="card"><span class="lab">Problema, causas y efectos</span><div class="campos" style="margin-top:4px">' + cuadro('Problema central', A && A.problema ? esc(A.problema) : '', { ancho: true, falta: !(A && A.problema) }) +
+        (A && A.descripcion ? cuadro('Descripción de la situación', esc(A.descripcion), { ancho: true }) : '') + '</div>' +
+        (A ? listaCausas(A.causas, 'Causa directa') + listaCausas(A.efectos, 'Efecto directo') : '<p class="small mut">Aún no se ha registrado el árbol de problemas (se carga con el XML de la MGA o en la ficha del proyecto).</p>') + '</section>';
+    const TABS_AC = [['resumen', 'Resumen del proyecto'], ['financiero', 'Financiero'], ['documentos', 'Documentos']];
+    if (!TABS_AC.some((t) => t[0] === AC.tab)) AC.tab = 'resumen';
+    const barraVig = '<div class="row">' + (edAdd ? btn('radicar', 'Radicación inicial ' + (AC.vig + 1) + ': crear las actividades de la nueva vigencia', {}, 'pri') : '') +
+        '<label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" class="actodas"' + (AC.todas ? ' checked' : '') + '> Mostrar actividades de todas las vigencias</label>' +
+        '<span class="small mut">Cada actividad pertenece a una vigencia (la del valor definitivo o la ejecución). Se muestra la vigencia ' + AC.vig + ' del selector de la barra lateral.</span></div>';
+    $main.innerHTML = head('Registro y actualización de proyectos', P.nombre, (P.codigoPi ? 'PI ' + esc(P.codigoPi) + ' · ' : '') + [P.bpin ? 'BPIN ' + esc(P.bpin) : '', esc(P.dependencia || ''), esc(P.estado)].filter(Boolean).join(' · '),
+      '<button type="button" class="b" data-acc="volver">← Todos los proyectos</button>') +
+      '<div id="acmsg"></div>' +
+      '<div class="kpis">' + kpi('Objetivos específicos', R.objetivos, R.sinObjetivoEspecifico ? R.sinObjetivoEspecifico + ' producto(s) sin objetivo' : '', R.sinObjetivoEspecifico) +
+        kpi('Productos (metas)', R.productos, R.productosSinMeta ? R.productosSinMeta + ' sin meta' : (R.productosSinActividades ? R.productosSinActividades + ' sin actividades' : ''), R.productosSinMeta || R.productosSinActividades) +
+        kpi('Actividades', R.actividades, R.actividadesIncompletas ? R.actividadesIncompletas + ' con datos por completar' : 'Todas completas', R.actividadesIncompletas) +
+        kpi('Definitivo ' + AC.vig, short(V.definitivo), 'Costo MGA ' + short(P.costoActividades)) + '</div>' +
+      (R.productosSinHomologar ? '<div class="msg bad" style="margin-top:12px">' + R.productosSinHomologar + ' producto(s) sin homologar con una meta del plan de desarrollo: sin esa relación, su avance no cuenta para el plan.</div>' : '') +
+      (reg ? '<div class="msg" style="margin-top:12px"><b>Proyecto registrado.</b> Lo registrado queda bloqueado: no se modifican datos, objetivos, productos, metas ni las actividades y fuentes ya registradas. Solo se pueden adicionar actividades, fuentes o adiciones; lo nuevo se puede corregir hasta la próxima aprobación del registro.</div>' : '') +
+      '<div class="tabs" role="tablist" style="margin-top:12px">' + TABS_AC.map(([k, t]) => '<button type="button" class="tab" role="tab" data-actab="' + k + '" aria-selected="' + (AC.tab === k) + '">' + esc(t) + '</button>').join('') + '</div>' +
+      '<div data-panel="resumen"' + (AC.tab === 'resumen' ? '' : ' hidden') + '>' + resumen + '</div>' +
+      '<div data-panel="financiero"' + (AC.tab === 'financiero' ? '' : ' hidden') + '>' + barraVig + '<p class="small mut">Una fila por actividad y fuente: si la fuente cambia, la actividad se repite. Compromisos, obligaciones y pagos están en Ejecución vs PIIP.</p>' +
+        filasFin() + '</div>' +
+      '<div data-panel="documentos"' + (AC.tab === 'documentos' ? '' : ' hidden') + '><section class="card" id="acdocs"></section></div>' +
+      '<p class="help small">Las cargas de <b>presupuesto detallado</b> (FO-M1-P1-24), <b>ejecución presupuestal</b> (Z080, egresos por rubro) y el <b>XML de la MGA</b> actualizan esta estructura solas. Lo registrado aquí queda en la auditoría y reabre el visto bueno del registro.</p>';
+
+    $main.querySelectorAll('.acvig').forEach((c) => { c.onchange = () => cambiarVigencia(Number(c.value)); });
+    $main.querySelectorAll('.metavig').forEach((inp) => {
+      inp.onclick = (e) => e.preventDefault();   // escribir en el cuadro no despliega/cierra el producto
+      inp.onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } } };
+      inp.onchange = async () => {
+        try { await api('/api/actualizacion/' + P.id + '/productos/' + inp.dataset.pid + '/meta-vigencia', { method: 'POST', body: { vigencia: AC.vig, meta: cantIn(inp.value) } });
+          inp.closest('.v').classList.toggle('falta', !inp.value.trim()); msg(document.getElementById('acmsg'), 'ok', 'Meta ' + AC.vig + ' guardada.'); }
+        catch (er) { msg(document.getElementById('acmsg'), 'bad', er.message); }
+      };
+    });
+    $main.querySelectorAll('.actodas').forEach((c) => { c.onchange = (e) => { AC.todas = e.target.checked; const y = window.scrollY; acDetalle().then(() => window.scrollTo(0, y)); }; });
+    $main.querySelectorAll('[data-actab]').forEach((t) => { t.onclick = () => { AC.tab = t.dataset.actab;
+      $main.querySelectorAll('[data-actab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+      $main.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== AC.tab; }); }; });
+    acDocumentos(P.id, ed);
+    const prods = V.objetivos.flatMap((o) => o.productos);
+    const prodDe = (pid) => prods.find((x) => x.id === Number(pid));
+    const actDe = (aid) => prods.flatMap((x) => x.actividades).find((a) => a.id === Number(aid));
+    const fteDe = (fid) => prods.flatMap((x) => x.actividades).flatMap((a) => a.fuentes).find((f) => f.id === Number(fid));
+    const objDe = (n) => V.objetivos.find((o) => o.n === Number(n));
+    const campo = (c) => '<label style="display:grid;gap:4px;align-content:start">' + esc(c.l) + (c.tipo === 'area' ? '<textarea name="' + c.k + '" rows="3"' + (c.max ? ' maxlength="' + c.max + '"' : '') + '>' + esc(c.v ?? '') + '</textarea>'
+      : c.tipo === 'select' ? '<select name="' + c.k + '">' + c.op.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(c.v ?? '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>'
+      : '<input type="text" name="' + c.k + '" value="' + esc(c.v ?? '') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.num ? ' inputmode="decimal"' : '') + (c.lista ? ' list="dl-' + c.k + '" autocomplete="off"' : '') + '>' +
+        (c.lista ? '<datalist id="dl-' + c.k + '">' + c.lista.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1] || '') + '</option>').join('') + '</datalist>' : '')) + (c.ayuda ? '<span class="small mut">' + c.ayuda + '</span>' : '') + '</label>';
+    // Formulario en línea, debajo de la fila o del bloque que lo abrió
+    function formulario(ancla, titulo, campos, guardar) {
+      document.querySelectorAll('.acform').forEach((x) => x.remove());
+      const html = '<form class="acform card" style="margin:8px 0;display:grid;gap:12px"><b>' + esc(titulo) + '</b><div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' + campos.map(campo).join('') + '</div><div class="row"><button class="b pri">Guardar</button><button type="button" class="b ghost" data-cancelar>Cancelar</button></div><div class="res"></div></form>';
+      let f;
+      if (ancla.hasAttribute('data-ancla') && ancla.tagName !== 'SECTION') { ancla.insertAdjacentHTML('afterend', html); f = ancla.nextElementSibling; }
+      else { ancla.insertAdjacentHTML('beforeend', html); f = ancla.querySelector('form.acform'); }
+      f.querySelector('[data-cancelar]').onclick = () => (f.closest('tr.acform') || f).remove();
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(f));
+        try { await guardar(d); const y = window.scrollY; await acDetalle(); window.scrollTo(0, y); }
+        catch (er) { msg(f.querySelector('.res'), 'bad', er.message); }
+      };
+      const primero = f.querySelector('input,textarea,select'); if (primero) primero.focus();
+    }
+    const etapas = [['', '—']].concat(V.etapas.map((x) => [x, x]));
+    const base = '/api/actualizacion/' + P.id;
+    const post = (url, body) => api(url, { method: 'POST', body });
+    const camposProducto = (x, obj) => [
+      { k: 'nombre', l: 'Producto', v: x && x.nombre, max: 400 },
+      { k: 'objetivoEspecifico', l: 'Objetivo específico', v: x ? undefined : obj, tipo: 'area', max: 600 },
+      { k: 'meta', l: 'Meta (cantidad)', v: x && x.meta, num: true },
+      { k: 'unidad', l: 'Unidad de medida', v: x && x.unidad, max: 160 },
+      { k: 'indicador', l: 'Indicador de producto', v: x && x.indicador, max: 400 },
+    ].filter((c) => !(x && c.k === 'objetivoEspecifico'));
+    // Campos de la ficha de la actividad («Datos Plan de Desarrollo» y datos básicos de la tarea)
+    const camposTarea = (S) => [
+      { k: 'ccpet', l: 'Tipo de gasto CCPET', v: S.ccpet, max: 40, lista: (V.catalogoCcpet || []).map((c) => [c.codigo, c.nombre]), ayuda: 'Elija de la lista o escriba el código' },
+      { k: 'gastoSocial', l: 'Gasto social', tipo: 'select', op: [['', '—'], ['SI', 'SI'], ['NO', 'NO']], v: /^s[ií]$/i.test(S.gastoSocial || '') ? 'SI' : /^no$/i.test(S.gastoSocial || '') ? 'NO' : '' },
+      { k: 'tipoGasto', l: 'Gasto FBK/GO', tipo: 'select', op: [['', '—'], ['FBK', 'FBK · Formación bruta de capital'], ['GO', 'GO · Gasto operativo']], v: S.tipoGasto },
+    ];
+    const camposFuente = (f) => [
+      { k: 'nombre', l: 'Fuente de financiación', v: f && f.nombre, max: 200, ayuda: 'Ej.: SGP Educación, Recursos propios, SGR' },
+      { k: 'codigo', l: 'Código de la fuente', v: f && f.codigo, max: 60 },
+      { k: 'definitivo', l: 'Valor definitivo ' + AC.vig, v: f && f.definitivo != null ? Math.round(f.definitivo).toLocaleString('es-CO') : '', num: true },
+    ];
+
+    $main.onclick = async (e) => {
+      const b = e.target.closest('[data-acc]'); if (!b) return;
+      const fila = b.closest('[data-ancla]') || b.closest('section'), ds = b.dataset;
+      try {
+        switch (ds.acc) {
+          case 'volver': AC.id = null; return vActualizacion();
+          case 'ficha': RUTA = 'proyectos'; history.replaceState(null, '', '#proyectos'); return abrirFicha(P.id, 'problema');
+          case 'proy-editar': return formulario(document.getElementById('acform-proy'), 'Nombre y objetivo general', [
+            { k: 'nombre', l: 'Nombre del proyecto', v: P.nombre, max: 300 }, { k: 'objetivo', l: 'Objetivo general', v: P.objetivo, tipo: 'area', max: 2000 }],
+            (d) => post(base + '/proyecto', d));
+          case 'obj-editar': { const o = objDe(ds.obj); return formulario(fila, 'Objetivo específico ' + o.n, [{ k: 'despues', l: 'Objetivo específico', v: o.texto, tipo: 'area', max: 600 }],
+            (d) => post(base + '/objetivo', { antes: o.texto, despues: d.despues })); }
+          case 'obj-nuevo': return formulario(b.parentElement, 'Nuevo objetivo específico y su primer producto', camposProducto(null, ''),
+            (d) => { if (!String(d.objetivoEspecifico || '').trim()) throw new Error('Escribe el objetivo específico.'); return post(base + '/productos', { ...d, meta: cantIn(d.meta) }); });
+          case 'prod-nuevo': { const o = objDe(ds.obj); return formulario(fila, 'Nuevo producto (meta)', camposProducto(null, o.texto), (d) => post(base + '/productos', { ...d, meta: cantIn(d.meta) })); }
+          case 'prod-editar': { const x = prodDe(ds.pid); return formulario(fila, 'Producto (meta)', camposProducto(x), (d) => post(base + '/productos/' + x.id, { ...d, meta: cantIn(d.meta) })); }
+          case 'prod-quitar': { const x = prodDe(ds.pid); if (!confirm('¿Quitar el producto «' + x.nombre + '» y sus actividades? Queda en la auditoría.')) return;
+            await post(base + '/productos/' + x.id + '/quitar'); return acDetalle(); }
+          case 'act-nueva': return formulario(fila, 'Nueva actividad (vigencia ' + AC.vig + ')', [{ k: 'nombre', l: 'Actividad (descripción completa)', max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: 'Inversión' }, { k: 'costo', l: 'Costo actividad', num: true }].concat(camposTarea({})),
+            (d) => post(base + '/productos/' + ds.pid + '/actividades', { ...d, costo: pesosIn(d.costo), vigencia: AC.vig }));
+          case 'act-editar': { const a = actDe(ds.aid); return formulario(fila, 'Actividad', [{ k: 'nombre', l: 'Actividad (descripción completa)', v: a.nombre, max: 400 }, { k: 'etapa', l: 'Etapa', tipo: 'select', op: etapas, v: a.etapa },
+            { k: 'costo', l: 'Costo actividad', v: a.costo != null ? Math.round(a.costo).toLocaleString('es-CO') : '', num: true }, { k: 'productoId', l: 'Producto al que pertenece', tipo: 'select', op: prods.map((x) => [x.id, x.nombre.slice(0, 90)]), v: ds.pid }].concat(camposTarea({ ...(a.ficha || {}), _pepSugerido: a.pepSugerido })),
+            (d) => post(base + '/actividades/' + a.id, { ...d, costo: pesosIn(d.costo) })); }
+          case 'act-quitar': { const a = actDe(ds.aid); if (!confirm('¿Quitar la actividad «' + a.nombre + '»? Queda en la auditoría.')) return;
+            await post(base + '/actividades/' + a.id + '/quitar'); return acDetalle(); }
+          case 'homologar': {
+            const x = prodDe(ds.pid);
+            if (ds.key) { const g = V.metasPlan.find((m) => m.key === ds.key); if (!confirm('¿Homologar «' + x.nombre + '» con la meta «' + (g ? g.texto : '') + '»?')) return;
+              await post('/api/proyectos/' + P.id + '/productos/' + x.id + '/homologar', { metaKey: ds.key, vigencia: AC.vig }); return acDetalle(); }
+            const ops = V.metasPlan.slice().sort((a, b) => ((b.codigoProducto === x.codigoCatalogo) - (a.codigoProducto === x.codigoCatalogo)) || String(a.linea).localeCompare(String(b.linea)));
+            return formulario(fila, 'Meta del plan de desarrollo para «' + x.nombre.slice(0, 80) + '»', [
+              { k: 'metaKey', l: 'Meta del plan (primero las del mismo código de producto ' + (x.codigoCatalogo || '') + ')', tipo: 'select', v: x.metaPlan ? x.metaPlan.key : '',
+                op: [['', '— Sin meta del plan (solo transcripción) —']].concat(ops.map((m) => [m.key, (m.codigoProducto === x.codigoCatalogo ? '★ ' : '') + '[' + (m.codigoProducto || 's/c') + '] L' + m.linea + ' · ' + m.texto.slice(0, 140)])) },
+              { k: 'transcripcion', l: 'Transcripción literal de la meta (si se deja vacía, se copia el texto del plan)', tipo: 'area', v: x.metaPlan ? x.metaPlan.transcripcion : '', max: 1000 }],
+              (d) => post('/api/proyectos/' + P.id + '/productos/' + x.id + '/homologar', { metaKey: d.metaKey || null, transcripcion: d.transcripcion, vigencia: AC.vig }));
+          }
+          case 'radicar': {
+            const hacia = AC.vig + 1;
+            if (!confirm('Radicación inicial ' + hacia + ': se crean las actividades de la vigencia ' + hacia + ' a partir de las de ' + AC.vig + ' (mismo producto, nombre, costo y datos del plan de desarrollo; sin fondos ni valores, que llegan con el presupuesto ' + hacia + '). ¿Continuar?')) return;
+            const r = await post(base + '/radicacion-inicial', { desde: AC.vig, hacia });
+            msg(document.getElementById('acmsg'), 'ok', r.actividades + ' actividad(es) creadas para la vigencia ' + hacia + '. Cambie la vigencia en la barra lateral a ' + hacia + ' para verlas y completarlas.');
+            return;
+          }
+          case 'fte-nueva': { const a = actDe(ds.aid); return formulario(fila, 'Nueva fuente para «' + a.nombre.slice(0, 80) + '» (la actividad se repite por cada fuente)', camposFuente(null),
+            (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
+          case 'fte-adicion': { const a = actDe(ds.aid); return formulario(fila, 'Adición para «' + a.nombre.slice(0, 80) + '»: si es la misma fuente se suma a su valor (mismo elemento PEP); si es otra fuente se crea una nueva',
+            camposFuente(null).concat([{ k: 'observacion', l: 'Explicación de la adición', tipo: 'area', max: 500, ayuda: 'Puede completarse después' }]),
+            (d) => post('/api/proyectos/' + P.id + '/actividades/' + a.id + '/fuentes', { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig, adicion: true })); }
+          case 'fte-editar': { const f = fteDe(ds.fid); return formulario(fila, 'Fuente de financiación', camposFuente(f),
+            (d) => post('/api/proyectos/' + P.id + '/fuentes/' + f.id, { ...d, definitivo: pesosIn(d.definitivo), vigencia: AC.vig })); }
+        }
+      } catch (er) { msg(document.getElementById('acmsg'), 'bad', er.message); }
+    };
+  }
+
   // ---------- MÓDULOS DEL PROTOTIPO: Formulación IA, Fuentes, Contratación, Informes ----------
   const AURORA = 'https://proyectoaurora.co/tenant/projects';
   let ABRIR = null;   // acción a abrir al llegar a Proyectos: 'mga' | 'nuevo'
@@ -843,7 +1196,7 @@
       });
     }
     if (F.sap) {
-      h += '<section class="card"><div class="row spread"><h2>Ejecución según el sistema financiero (SAP)</h2><span class="help">Corte ' + esc(F.sap.corte) + '</span></div><div class="tw"><table><thead><tr><th>Fondo</th><th>Nombre</th><th class="n">Elementos PEP</th><th class="n">Definitivo</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th>% obligado</th></tr></thead><tbody>' +
+      h += '<section class="card"><div class="row spread"><h2>Ejecución según el sistema financiero</h2><span class="help">Corte ' + esc(F.sap.corte) + '</span></div><div class="tw"><table><thead><tr><th>Fondo</th><th>Nombre</th><th class="n">Elementos PEP</th><th class="n">Definitivo</th><th class="n">Obligaciones</th><th class="n">Pagos</th><th>% obligado</th></tr></thead><tbody>' +
         F.sap.filas.map((f) => '<tr><td>' + esc(f.fondo) + '</td><td>' + esc(f.nombre) + '</td><td class="n">' + f.peps + '</td><td class="n">' + money(f.definitivo) + '</td><td class="n">' + money(f.obligaciones) + '</td><td class="n">' + money(f.pagos) + '</td><td>' + bar(f.definitivo ? f.obligaciones / f.definitivo : null) + '</td></tr>').join('') + '</tbody></table></div></section>';
     }
     if (F.actividades.length) {
@@ -1052,7 +1405,7 @@
         V.meses.map((m) => '<tr><td>' + esc(m.nombre) + '</td><td>' + esc(m.origen) + '</td><td class="n">' + money(m.definitivo) + '</td><td class="n">' + money(m.compromisos) + '</td><td class="n">' + money(m.obligaciones) + '</td><td class="n">' + money(m.pagos) + '</td><td>' + pillVobo(m.estado) + pieVobo(m.ultimo) +
           (V.puedeDar && m.estado !== 'aprobado' ? botonesVobo('mes', m.vigencia, m.mes) : '') + '</td></tr>').join('') + '</tbody></table></div>'
       : '<p class="help">Aún no hay ejecución mensual registrada en las fuentes de las actividades.</p>') +
-      '<p class="help small">Si un valor cambia después del visto bueno (carga SAP o registro manual), el mes vuelve a quedar pendiente. Nadie puede dar visto bueno a sus propios cambios.</p></section>';
+      '<p class="help small">Si un valor cambia después del visto bueno (carga de ejecución o registro manual), el mes vuelve a quedar pendiente. Nadie puede dar visto bueno a sus propios cambios.</p></section>';
     return h;
   }
 

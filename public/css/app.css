@@ -181,3 +181,41 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 .modlink .b{justify-self:start}
 .navsep{display:block;margin:12px 10px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--side-muted)}
 @media (max-width:900px){.navsep{display:none}}
+/* Registro y actualización: cada dato en su cuadro (etiqueta arriba, valor en un recuadro) */
+.campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.campo{display:grid;gap:3px;align-content:start;min-width:0}
+.campo.ancho{grid-column:span 2}
+.campo label{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.02em}
+.campo .v{border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:var(--surface);min-height:36px;font-size:13.5px;overflow-wrap:anywhere}
+.campo .v.n{text-align:right;font-variant-numeric:tabular-nums}
+.campo.falta .v{border-color:var(--hi);background:var(--hi-soft)}
+.acbloque{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:var(--sunk)}
+.acbloque.act{margin-left:24px;border-left:3px solid var(--brand)}
+.campos.fondo{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:8px}
+@media (max-width:640px){.campo.ancho{grid-column:span 1}.acbloque.act{margin-left:8px}}
+/* Pestaña financiera compacta: producto · actividad · valor · fuente */
+.fingrid{display:grid;grid-template-columns:160px minmax(220px,1fr) 128px 98px 56px 100px;gap:8px;align-items:start;margin-top:6px}
+.fingrid .v{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--surface);font-size:13.5px;min-height:34px;overflow-wrap:anywhere}
+.fingrid .v.n{text-align:right;font-variant-numeric:tabular-nums}
+.fingrid .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}
+.fincab label{font-size:11.5px;font-weight:700;color:var(--muted)}
+.fintot .v{background:var(--sunk)}
+@media (max-width:760px){.fingrid{grid-template-columns:80px 1fr;}.fingrid > :nth-child(n+3){grid-column:span 1}.fincab{display:none}}
+.finprod{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:var(--sunk)}
+.finprod:first-child{margin-top:0}
+.finobj{border-left:3px solid var(--brand);padding-left:12px;margin-top:16px}
+.finobj .finprod{margin-left:12px}
+.campo .v.falta{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}
+/* Desplegables del marco lógico (objetivo específico → producto) */
+details.finobj > summary, details.finprod > summary{cursor:pointer;list-style:none}
+details.finobj > summary::-webkit-details-marker, details.finprod > summary::-webkit-details-marker{display:none}
+details.finobj > summary .campo label::before, details.finprod > summary .campo:first-child label::before{content:'▸ ';color:var(--brand)}
+details[open].finobj > summary .campo label::before, details[open].finprod > summary .campo:first-child label::before{content:'▾ '}
+.finsum{display:grid;grid-template-columns:150px minmax(0,2fr) 150px 170px 170px;gap:10px;align-items:end}
+.finsum .campo .v{min-height:36px}
+.metavig{width:100%;border:0;background:transparent;text-align:right;font:inherit;padding:0}
+@media (max-width:760px){.finsum{grid-template-columns:1fr 1fr}}
+.campo label{display:block}
+.metavig,.metavig:focus{width:100%;border:0 !important;box-shadow:none !important;background:transparent !important;text-align:right;font:inherit;padding:0 !important;min-height:0;outline:none}
+.fingrid > .row{flex-direction:column;align-items:stretch;gap:4px}
+.fingrid > .row .b{width:100%}
