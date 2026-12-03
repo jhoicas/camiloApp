@@ -11,6 +11,12 @@ Esqueleto funcional del producto comercial derivado del prototipo `prototype/ban
 - `docs/03-alineacion-dnp.md`: contraste con la metodología del DNP (ciclo, cadena de valor, MGA, PIIP) y backlog priorizado.
 - `prototype/`: prototipo de una página (`banco-proyectos.html`, fuente del núcleo compartido) y páginas de apoyo (guías y simuladores de reporte de avance, seguimiento PIIP).
 
+## Abrir el banco desde el navegador (sin instalar nada)
+
+[![Abrir en GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/jhoicas/camiloApp?ref=feature/actualizacion-proyectos)
+
+Crea un ambiente en la nube con datos **ficticios** de demostración, arranca el servidor y abre el puerto 3000. Usuario `admin@demo.test`, contraseña `Demo-local-2026` (solo demo). Configuración en `.devcontainer/` y `scripts/codespace-iniciar.sh`.
+
 ## Requisitos
 
 Node.js 22.13 o superior (usa la base SQLite integrada `node:sqlite`; no hay que instalar una base de datos).
