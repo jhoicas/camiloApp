@@ -4,9 +4,30 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ingresar · Banco de Proyectos</title>
 <link rel="stylesheet" href="/css/app.css">
+<style>
+  .topnav{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:14px 28px;background:#111111;color:#ffffff}
+  .topnav .topnav-brand{font-weight:700;font-size:16px;color:#ffffff;text-decoration:none}
+  .topnav ul{display:flex;gap:24px;margin:0;padding:0;list-style:none}
+  .topnav a{color:#ffffff;text-decoration:none;font-size:15px}
+  .topnav a:hover,.topnav a:focus-visible{text-decoration:underline}
+  .login,.info-section{scroll-margin-top:64px}
+  .info-section{max-width:720px;margin:0 auto;padding:48px 28px}
+  .info-section h2{font-family:var(--f-display);font-size:24px;margin:0 0 12px}
+  .info-section p{margin:0 0 12px;color:var(--muted);line-height:1.6}
+</style>
 </head>
 <body>
-<div class="login">
+<header class="topnav">
+  <a class="topnav-brand" href="#inicio">Banco de Proyectos</a>
+  <nav aria-label="Principal">
+    <ul>
+      <li><a href="#inicio">Home</a></li>
+      <li><a href="#acerca">About</a></li>
+      <li><a href="#contacto">Contact</a></li>
+    </ul>
+  </nav>
+</header>
+<div class="login" id="inicio">
   <aside class="panel">
     <div class="brand"><b>Banco de Proyectos</b><span>Inversión pública municipal</span></div>
     <h1>Formula, registra, sigue y contrata los proyectos del municipio en un solo lugar.</h1>
@@ -31,6 +52,14 @@
     </form>
   </main>
 </div>
+<section id="acerca" class="info-section">
+  <h2>About</h2>
+  <p>Banco de Proyectos es la plataforma para formular, registrar, seguir y contratar los proyectos de inversión pública. Cada municipio o gobernación tiene su propio espacio aislado, con sus usuarios y sus datos.</p>
+</section>
+<section id="contacto" class="info-section">
+  <h2>Contact</h2>
+  <p>¿Necesitas acceso? Pídelo al jefe de Planeación de tu municipio o entidad. Para dudas sobre el tratamiento de datos personales, consulta la <a href="/privacidad">política de tratamiento de datos</a>.</p>
+</section>
 <script src="/js/comun.js"></script>
 <script src="/js/login.js"></script>
 </body>
