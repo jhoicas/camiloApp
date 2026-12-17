@@ -1,0 +1,13 @@
+{
+  "name": "Banco de Proyectos (demo)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "postCreateCommand": "npm ci && npm run seed",
+  "postAttachCommand": "bash scripts/codespace-iniciar.sh",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Banco de Proyectos", "onAutoForward": "openBrowser" }
+  },
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] }
+  }
+}
